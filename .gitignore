@@ -1,0 +1,40 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 运行 / 操作数据（含真实账户 ID，绝不入库）
+qc_board/board.json
+qc_board/board.json.bak*
+qc_board/feishu_pending.json
+qc_board/feishu_seen.json
+qc_board/feishu_demo.json
+qc_board/feishu_card_state.json
+qc_board/feishu_cmd_log.jsonl
+qc_board/create_*.json
+qc_board/ops_log.jsonl
+qc_board/monitor/
+qc_board/cache/
+qc_board/live_tail.json
+qc_deploy/config/*
+!qc_deploy/config/*.example
+
+# 密钥与凭据
+.env
+.env.*
+*.secret
+token.json
+app.json
+feishu.json
+
+# 运行日志
+*.log
+*.log.*
+
+# 发布产物 / 临时
+releases/
+deliverables/
+.tmp_*/
