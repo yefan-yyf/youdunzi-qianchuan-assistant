@@ -1,10 +1,16 @@
 # 油墩子千川投放助手
 
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#快速开始本地试跑)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Tests](https://github.com/yefan-yyf/youdunzi-qianchuan-assistant/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yefan-yyf/youdunzi-qianchuan-assistant/actions/workflows/tests.yml)
+
 > 面向抖音千川多账户投手的私有化投放工作台 —— 把「看数据、判问题、做调整、做复盘」收进一屏、一键、一条时间线。
 
 **纯 Python 标准库 + 原生 JS，零第三方依赖。** 数据、凭据、服务全在自己机器上；不代管你的千川账号，不接入第三方 SaaS。
 
 **分工**：千川后台是操作台和结算台（投放、资金、结算以它为准）；油墩子是在它外面加的 **聚合层**（多账户、乘方 + 全域、直播 + 商品一屏拉齐）、**效率层**（一条条点 → 批量；回后台找 → 旁边就能改）、**告警层**（事后发现 → 整点知道；人盯 → 消息找人）。
+
+**目录**：[功能全景](#功能全景) · [指标口径](#指标口径) · [快速开始](#快速开始本地试跑) · [接入千川](#接入千川) / [接入飞书](#接入飞书机器人) · [服务器部署](#服务器部署) · [目录结构](#目录结构) · [测试](#测试) · [平台边界](#平台边界如实说明) · [开源与致谢](#开源与致谢)
 
 ---
 
@@ -160,13 +166,15 @@
 要求：**Python 3.9+**，不需要 `pip install` 任何东西。
 
 ```bash
-cd qc_board
+git clone https://github.com/yefan-yyf/youdunzi-qianchuan-assistant.git
+cd youdunzi-qianchuan-assistant/qc_board
 cp board.json.example board.json     # 打开后把 password 改成你自己的
 QC_BOARD_WEB="$PWD/web" QC_BOARD_PORT=8898 python3 board.py
 ```
 
 打开 <http://127.0.0.1:8898/login> ，用你刚填的密码登录。
 
+> 不用 Git 也可以在仓库页点 **Code → Download ZIP**，解压后从 `cd qc_board` 开始。
 > 刚启动还没有千川凭据 → 页面能开，但没有数据。想看界面长什么样：`QC_DEMO_ENABLE=1` 启动后访问 `/?demo=1`（演示数据，全虚构）。
 > 品牌校验（`qc_deploy/qc/brand.py`）要求 `QC_BOARD_WEB` 指向 `web` 目录，且名称、logo 与宠物形象（`pet.js`）原样保留，否则服务**拒绝启动**——这是有意的。
 
@@ -259,6 +267,8 @@ docs/                        说明文档（本 README 用到的图片在 docs/i
 python3 -m unittest discover -s qc_board/tests
 # Ran 293 tests ... OK
 ```
+
+GitHub Actions 会在 Python 3.9 与 3.12 上运行同一套测试，结果见 [Actions](https://github.com/yefan-yyf/youdunzi-qianchuan-assistant/actions/workflows/tests.yml)。
 
 ---
 
