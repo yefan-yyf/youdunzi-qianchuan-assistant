@@ -13,7 +13,21 @@
 回调幂等：带 `tok` 的按钮（确认卡）在 `feishu_card_state.json` 里只允许
 执行一次；同一个 tok 重复点击返回「已处理」toast，不会重复改预算。
 
-对外接口（签名固定，其他模块直接 import）：
+回调认证（仅新版 card.action.trigger / schema 2.0 信封）：/feishu/card 在配置
+encrypt_key 时强制校验 X-Lark-Signature；未配置 encrypt_key 时只认已配置
+verify_token，且只比较新版 header.token（event.token 和旧版顶层 token 是更新
+卡片凭证，不能当认证令牌）；两者都没有时，除 url_verification/challenge 外
+一律拒绝（明确报错，不静默放行）。旧版 card.action.trigger_v1 的验签/令牌协议
+不适用于新版，本入口未实现旧版兼容：旧版回调 fail closed 并明确报「兼容未实现」。
+url_verification/challenge 只回显 challenge、不 dispatch。
+点击人必须属于 open_id / allow_open_ids 白名单，且校验发生在 tok 占坑前。
+HTTP 新版只认 event.operator(.operator_id).open_id 与 event.context 的会话，
+顶层/根字段及按钮 value 伪造无效；缺点击人直接拒绝且不占 tok。
+回调响应按新版 card.action.trigger 结构返回：toast + 可选的
+card={"type":"raw","data": 卡片 JSON}；本模块发出的卡片均为 JSON 1.0，故
+data 也是 1.0；_v2_response 在 HTTP 边界兜底包装 handler 直接返回的裸卡片。
+
+对外接口（旧位置参数保持兼容，其他模块直接 import）：
     build_status_card(data) -> dict
     build_plan_card(detail) -> dict
     build_confirm_card(desc, action) -> dict
@@ -21,9 +35,11 @@
     build_alert_card(alerts) -> dict
     send_card(chat_id, card, open_id="") -> dict
     register(action, handler) -> None
-    dispatch_action(payload) -> dict
+    dispatch_action(payload, allowed_open_ids=None, strict_v2=False) -> dict
+        # 直接调用不鉴权；strict_v2 仅 HTTP 新版入口使用
     handle_callback(raw_body, headers, cfg=None) -> (int, dict)   # board.py 用
-    verify_signature(timestamp, nonce, encrypt_key, raw_body, signature="") -> bool
+    verify_signature(timestamp, nonce, encrypt_key, raw_body,
+                     signature="", require_key=False) -> bool
     new_tok() -> str
 """
 import hashlib
@@ -31,6 +47,7 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 
@@ -922,11 +939,35 @@ def _done_card(title, lines, template="grey"):
 
 
 def _resp(content, typ="success", card=None):
-    """飞书卡片回调响应：可选带上替换后的 card（旧版回调支持）。"""
+    """新版卡片回调响应：toast + 可选的 {"type":"raw","data": 卡片 JSON}。
+
+    替换卡片必须是官方新版响应里的 card 包装对象，不能直接放裸卡片 JSON
+    （旧版回调的 {"card": <raw>} 结构在新版会报 200672）；本模块发出的
+    卡片为 JSON 1.0，因此 data 传 1.0 卡片即可。
+    """
     r = {"toast": {"type": typ, "content": content}}
     if card is not None:
-        r["card"] = card
+        r["card"] = {"type": "raw", "data": card}
     return r
+
+
+def _v2_response(payload):
+    """兜底把 handler 响应规范成新版 card.action.trigger 响应结构。
+
+    `_resp` 已返回 {"card":{"type":"raw","data":...}}；若自定义 handler 仍
+    直接返回裸卡片 dict（旧内部约定），在 HTTP v2 边界补成 raw 包装。
+    toast-only / {"type":"raw","data":...} / 模板包装原样返回。
+    """
+    if not isinstance(payload, dict):
+        return payload
+    card = payload.get("card")
+    if not isinstance(card, dict):
+        return payload
+    if card.get("type") in ("raw", "template") and isinstance(card.get("data"), dict):
+        return payload
+    out = dict(payload)
+    out["card"] = {"type": "raw", "data": card}
+    return out
 
 
 def _toast(typ, content):
@@ -935,7 +976,11 @@ def _toast(typ, content):
 
 
 def _extract_value(payload):
-    """从新旧两种飞书卡片回调格式里挖出按钮 value dict。"""
+    """从回调信封挖出按钮 value dict（dispatch_action 内部用）。
+
+    HTTP 入口 handle_callback 只放行新版 schema 2.0；这里保留的旧形状提取仅
+    服务进程内直接调用/单测，不代表 /feishu/card 接受旧版回调。
+    """
     p = payload if isinstance(payload, dict) else {}
 
     def _val(x):
@@ -954,8 +999,36 @@ def _extract_value(payload):
     return {}
 
 
-def _extract_context(payload):
-    """取点击人 open_id 与会话 chat_id（群聊/单聊/新旧格式都尽量兜住）。"""
+def _extract_v2_context(payload):
+    """HTTP 新版回调的权威上下文：只认 event.operator 与 event.context。
+
+    点击人仅接受 event.operator.open_id 或 event.operator.operator_id.open_id；
+    会话仅接受 event.context.open_chat_id（兼容同容器 chat_id）。绝不回退到
+    顶层 / event 根 / message / 按钮 value 的同名字段；缺字段返回空串，由
+    dispatch_action 拒绝无点击人请求或按“无会话”处理。
+    """
+    p = payload if isinstance(payload, dict) else {}
+    ev = p.get("event") if isinstance(p.get("event"), dict) else {}
+    op = ev.get("operator") if isinstance(ev.get("operator"), dict) else {}
+    op_id = (op.get("operator_id")
+             if isinstance(op.get("operator_id"), dict) else {})
+    ctx = ev.get("context") if isinstance(ev.get("context"), dict) else {}
+    open_id = op.get("open_id") or op_id.get("open_id") or ""
+    chat = ctx.get("open_chat_id") or ctx.get("chat_id") or ""
+    return str(open_id or ""), str(chat or "")
+
+
+def _extract_context(payload, strict_v2=False):
+    """取点击人 open_id 与会话 chat_id。
+
+    strict_v2=True 走 HTTP 新版权威路径（见 _extract_v2_context）。默认 False
+    保留进程内 dispatch_action 的历史提取兼容：新版 event.operator 优先；没有
+    operator 时才退回顶层 open_id 等旧形状。event.operator 存在但没给 open_id
+    时绝不回退到顶层同名字段，避免被脏字段带偏身份。按钮 value 里的
+    _open_id/_chat 不参与身份判定（dispatch_action 会先删掉再注入权威值）。
+    """
+    if strict_v2:
+        return _extract_v2_context(payload)
     p = payload if isinstance(payload, dict) else {}
     ev = p.get("event") if isinstance(p.get("event"), dict) else {}
     ctx = ev.get("context") if isinstance(ev.get("context"), dict) else {}
@@ -964,30 +1037,63 @@ def _extract_context(payload):
     op = ev.get("operator") if isinstance(ev.get("operator"), dict) else {}
     op_id = op.get("operator_id") if isinstance(op.get("operator_id"), dict) else {}
     root_op = p.get("operator") if isinstance(p.get("operator"), dict) else {}
+    root_op_id = (root_op.get("operator_id")
+                  if isinstance(root_op.get("operator_id"), dict) else {})
     msg = p.get("message") if isinstance(p.get("message"), dict) else {}
     ev_msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
-    open_id = (p.get("open_id") or op.get("open_id") or op_id.get("open_id")
-               or root_op.get("open_id") or "")
-    chat = (p.get("chat_id") or p.get("open_chat_id")
-            or ctx.get("open_chat_id") or ctx.get("chat_id")
-            or msg.get("chat_id") or ev_msg.get("chat_id") or "")
+    if op or op_id:
+        open_id = op.get("open_id") or op_id.get("open_id") or ""
+    elif root_op or root_op_id:
+        open_id = root_op.get("open_id") or root_op_id.get("open_id") or ""
+    else:
+        open_id = p.get("open_id") or ev.get("open_id") or ""
+    chat = (ctx.get("open_chat_id") or ctx.get("chat_id")
+            or p.get("chat_id") or p.get("open_chat_id")
+            or msg.get("chat_id") or ev_msg.get("chat_id")
+            or ev.get("chat_id") or ev.get("open_chat_id") or "")
     return str(open_id or ""), str(chat or "")
 
 
-def dispatch_action(payload):
+def dispatch_action(payload, allowed_open_ids=None, strict_v2=False):
     """按按钮 action 分发，返回飞书卡片回调响应 {"toast": {...}}。
 
+    * allowed_open_ids 非 None 时，先校验点击人 open_id 在白名单内，且必须
+      在 tok 占坑前完成（未授权点击不能烧掉确认令牌）；
+    * strict_v2=True 仅由 HTTP handle_callback 在确认新版信封后传入：点击人
+      与会话只认 event.operator / event.context；缺 operator open_id 直接
+      403，同样在 tok 占坑前，顶层/根字段或按钮 value 的伪造值无效；
     * 未知 action → error toast（不抛异常）；
     * 带 tok 的按钮同一 tok 只执行一次，重复点击回「已处理」；
     * handler 抛异常 → error toast，绝不把堆栈返给飞书。
+
+    allowed_open_ids 由 HTTP 入口 handle_callback 传入。直接调用本函数且
+    不传白名单只供进程内可信代码/单测使用，不能当作已认证入口。
     """
     try:
         value = _extract_value(payload)
-        open_id, chat = _extract_context(payload)
+        open_id, chat = _extract_context(payload, strict_v2=strict_v2)
+        if strict_v2 and not open_id:
+            return _deny("当前账号无权操作这张卡片",
+                         "missing v2 operator open_id", 403,
+                         "deny v2 operator open_id missing")
+        if allowed_open_ids is not None:
+            allowed = [str(x or "").strip() for x in allowed_open_ids]
+            allowed = [x for x in allowed if x]
+            if not allowed:
+                return _deny("卡片回调未配置点击人白名单，操作已拒绝",
+                             "open_id/allow_open_ids not configured", 503)
+            if not open_id or open_id not in allowed:
+                return _deny("当前账号无权操作这张卡片",
+                             "operator not in allowlist", 403,
+                             "deny operator open_id=%r" % open_id[:48])
+        # 保留键只认回调信封里的权威值：按钮 value 自带 _open_id/_chat 一律丢弃，
+        # 防伪造点击人绕过白名单、或伪造 _chat 把确认卡/回执发到别的会话。
+        value.pop("_open_id", None)
+        value.pop("_chat", None)
         if open_id:
-            value.setdefault("_open_id", open_id)
+            value["_open_id"] = open_id
         if chat:
-            value.setdefault("_chat", chat)
+            value["_chat"] = chat
         act = str(value.get("act") or "").strip()
         if not act:
             return _toast("error", "缺少操作类型（act）")
@@ -1282,6 +1388,107 @@ for _a in ("pause", "enable", "budget", "roi"):
 
 
 # ---------------- HTTP 回调入口（board.py 调） ----------------
+def _allowed_open_ids(c):
+    """点击人白名单：与 feishu_bot._allowed 同源（open_id + allow_open_ids）。"""
+    c = c if isinstance(c, dict) else {}
+    raw = []
+    primary = c.get("open_id")
+    if isinstance(primary, (list, tuple, set)):
+        raw.extend(primary)
+    elif primary:
+        raw.append(primary)
+    extra = c.get("allow_open_ids")
+    if isinstance(extra, (list, tuple, set)):
+        raw.extend(extra)
+    elif extra:
+        raw.append(extra)
+    out = []
+    for x in raw:
+        s = str(x or "").strip()
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def _extract_token(payload):
+    """取新版卡片回调的 Verification Token：只认 header.token。
+
+    官方 v2 中 header.token 才是应用 Verification Token；event.token 是更新
+    卡片用的凭证，旧版 card.action.trigger_v1 的顶层 token 也是更新卡片凭证。
+    两者都绝不能回退为 Verification Token。
+    """
+    p = payload if isinstance(payload, dict) else {}
+    header = p.get("header") if isinstance(p.get("header"), dict) else {}
+    token = header.get("token")
+    return token if isinstance(token, str) and token else ""
+
+
+def _is_v2_card_callback(payload):
+    """是否官方新版 card.action.trigger 信封（schema 2.0）。
+
+    只校验信封结构，不校验认证；认证由 handle_callback 的签名/令牌步骤完成。
+    """
+    p = payload if isinstance(payload, dict) else {}
+    header = p.get("header")
+    ev = p.get("event")
+    return (p.get("schema") == "2.0"
+            and isinstance(header, dict)
+            and header.get("event_type") == "card.action.trigger"
+            and isinstance(ev, dict)
+            and isinstance(ev.get("action"), dict))
+
+
+def _looks_like_legacy_card_callback(payload):
+    """是否官方旧版 card.action.trigger_v1 的顶层形状（仅用于明确拒绝）。
+
+    旧版没有 schema/header/event 包装，顶层带 open_id/open_message_id/
+    tenant_key/token 等字段；旧版认证协议（SHA-1 + Verification Token）与
+    新版不同，这里不实现也不猜测，统一 fail closed 报「兼容未实现」。
+    只做形状识别，不能当作认证结果。
+    """
+    p = payload if isinstance(payload, dict) else {}
+    if not p or p.get("schema") == "2.0":
+        return False
+    if isinstance(p.get("header"), dict) or isinstance(p.get("event"), dict):
+        return False
+    return any(k in p for k in ("open_id", "open_message_id", "tenant_key",
+                                "token", "user_id"))
+
+
+def _check_token(payload, verify_token):
+    """未配置 encrypt_key 时的兼容校验：只比对新版 header.token。
+
+    event.token / 旧版顶层 token 是更新卡片凭证，缺失 header.token 时直接失败。
+    """
+    want = str(verify_token or "").strip()
+    got = _extract_token(payload)
+    if not want or not got:
+        return False
+    try:
+        return hmac.compare_digest(got, want)
+    except Exception:
+        return False
+
+
+def _audit(msg):
+    """审计日志：只写 stderr，不含原始请求体/密钥/令牌。"""
+    try:
+        sys.stderr.write("[feishu/card] %s\n" % str(msg)[:300])
+    except Exception:
+        pass
+
+
+def _deny(content, why="", code=403, audit=""):
+    """鉴权/配置拒绝的统一响应：HTTP 仍 200（防飞书重试），业务 code + toast 明示。"""
+    if audit:
+        _audit(audit)
+    out = _toast("error", content)
+    out["code"] = code
+    if why:
+        out["msg"] = why
+    return out
+
+
 def sign(timestamp, nonce, encrypt_key, raw_body):
     """算飞书回调签名：sha256(timestamp + nonce + encrypt_key + raw_body)。"""
     body = raw_body.decode("utf-8", "ignore") if isinstance(raw_body, bytes) \
@@ -1290,34 +1497,41 @@ def sign(timestamp, nonce, encrypt_key, raw_body):
                           .encode("utf-8")).hexdigest()
 
 
-def verify_signature(timestamp, nonce, encrypt_key, raw_body, signature=""):
+def verify_signature(timestamp, nonce, encrypt_key, raw_body, signature="",
+                     require_key=False):
     """校验飞书 X-Lark-Signature：sha256(timestamp + nonce + encrypt_key + body)。
 
-    encrypt_key 为空 → 不启用校验，直接 True（本地/未配置加密时）。
+    默认 require_key=False 保留历史调用语义：未配置 encrypt_key 时返回 True
+    （仅为兼容旧调用，不能当作认证结果）。HTTP 入口 _check_signature 使用
+    require_key=True：未配置密钥一律失败，不再跳过。
     body 可以是 bytes 或 str，按 UTF-8 处理；缺 timestamp/nonce/签名视为失败。
     """
     if not encrypt_key:
-        return True
+        return not require_key
     if not timestamp or not nonce or not signature:
         return False
     want = sign(timestamp, nonce, encrypt_key, raw_body)
-    return hmac.compare_digest(want, str(signature))
+    try:
+        return hmac.compare_digest(want, str(signature))
+    except Exception:
+        return False
 
 
 def _check_signature(headers, raw_body, encrypt_key):
-    """内部：从 header 取时间戳/nonce/签名并比对。返回 (ok, reason)。"""
+    """内部：从 header 取时间戳/nonce/签名并比对。返回 (ok, reason)。
+
+    encrypt_key 为空、header 缺失或不匹配一律失败（fail closed）。
+    """
+    if not encrypt_key:
+        return False, "encrypt_key not configured"
     ts = _header(headers, "X-Lark-Request-Timestamp")
     nonce = _header(headers, "X-Lark-Request-Nonce")
     sig = _header(headers, "X-Lark-Signature")
-    if not encrypt_key:
-        return True, ""
     if not ts or not nonce or not sig:
         return False, "missing signature headers"
-    body = raw_body.decode("utf-8", "ignore") if isinstance(raw_body, bytes) \
-        else str(raw_body or "")
-    want = hashlib.sha256((ts + nonce + str(encrypt_key) + body)
-                          .encode("utf-8")).hexdigest()
-    return hmac.compare_digest(want, sig), "signature mismatch"
+    ok = verify_signature(ts, nonce, encrypt_key, raw_body, sig,
+                          require_key=True)
+    return ok, "signature mismatch"
 
 
 def _header(headers, name):
@@ -1350,7 +1564,24 @@ def _cfg():
 
 
 def handle_callback(raw_body, headers, cfg=None):
-    """POST /feishu/card 的完整处理：解密 → 验签 → challenge → dispatch。
+    """POST /feishu/card 的完整处理：解析/解密 → challenge → 旧版拒绝 → 认证 →
+    新版信封校验 → 白名单 → dispatch。
+
+    认证顺序：
+      1. encrypt_key 已配置 → 必须带合法 X-Lark-Signature（缺失/错误拒绝）；
+      2. 否则 verify_token 已配置 → 必须带匹配的新版 header.token；
+      3. 两者都没配 → 拒绝所有非 challenge 请求（明确报错，不静默放行）。
+    仅接受新版 schema 2.0 / card.action.trigger 信封；旧版 card.action.trigger_v1
+    的认证协议未实现，识别到旧版形状时一律 501「兼容未实现」，不验签、不查
+    白名单、不 dispatch。其他非 v2 信封在认证通过后同样 501 拒绝（防止把
+    已认证的最小/扁平 payload 当作回调执行）。
+    url_verification/challenge 只回显 challenge、不 dispatch，放在认证前处理，
+    兼容飞书保存回调地址时可能不带签名的校验请求；带签名/加密的 challenge 也兼容。
+    点击人与会话只取新版事件信封：身份认 event.operator.open_id 或
+    event.operator.operator_id.open_id，会话只认 event.context.open_chat_id
+    （兼容同容器 chat_id），从不回退顶层 / event 根字段或按钮 value；缺
+    operator / open_id 一律 403 且先于 tok 占坑，未授权点击不消耗令牌。
+    event.context 缺失不强制拒绝，按无法获取会话的原有安全语义处理。
 
     返回 (http_status, dict)，status 固定 200（连验签失败也只回 toast，
     避免飞书反复重推）；异常路径同样 200，不把堆栈返给飞书。
@@ -1358,14 +1589,11 @@ def handle_callback(raw_body, headers, cfg=None):
     try:
         c = cfg if isinstance(cfg, dict) else _cfg()
         key = str(c.get("encrypt_key") or "").strip()
-        ok, why = _check_signature(headers, raw_body, key)
-        if not ok:
-            out = _toast("error", "签名校验失败")
-            out["code"] = 403
-            out["msg"] = why
-            return 200, out
+        vt = str(c.get("verify_token") or "").strip()
         try:
-            body = json.loads((raw_body or b"{}").decode("utf-8") or "{}")
+            raw = raw_body if isinstance(raw_body, (bytes, bytearray)) else \
+                str(raw_body or "").encode("utf-8")
+            body = json.loads(raw.decode("utf-8") or "{}")
         except Exception:
             return 200, _toast("error", "请求体不是合法 JSON")
         if not isinstance(body, dict):
@@ -1374,7 +1602,9 @@ def handle_callback(raw_body, headers, cfg=None):
         # 加密回调（配置了 encrypt_key 时飞书可能整体加密）
         if "encrypt" in body:
             if not key:
-                return 200, _toast("error", "收到加密回调但未配置 encrypt_key")
+                return 200, _deny("收到加密回调但未配置 encrypt_key",
+                                  "encrypt callback without encrypt_key", 503,
+                                  "encrypt callback without encrypt_key")
             try:
                 import feishu_bot as fb
                 body = fb._decrypt(key, body["encrypt"])
@@ -1383,10 +1613,51 @@ def handle_callback(raw_body, headers, cfg=None):
             if not isinstance(body, dict):
                 return 200, _toast("error", "解密后格式不正确")
 
-        # 配置回调地址时的 challenge（新旧字段都认）
+        # 配置回调地址时的 challenge（只回显、不是写操作，不参与认证/不 dispatch）。
+        # 放在验签前，兼容飞书 URL 校验不带签名头的场景；不会 dispatch 任何 handler。
         if body.get("type") == "url_verification" or "challenge" in body:
             return 200, {"challenge": body.get("challenge")}
-        return 200, dispatch_action(body)
+
+        # 旧版 card.action.trigger_v1：认证协议未实现，先 fail closed 并明确报错。
+        # 放在认证前，避免旧版回调配了 encrypt_key 时只收到含混的“签名失败”，
+        # 误以为密钥配错；也避免未配认证时误报“认证未配置”。这里绝不验签/不 dispatch。
+        if _looks_like_legacy_card_callback(body):
+            return 200, _deny(
+                "旧版卡片回调兼容未实现，操作已拒绝；请确认飞书后台已订阅新版 card.action.trigger（schema 2.0）",
+                "legacy card.action.trigger_v1 compatibility not implemented", 501,
+                "legacy card callback rejected: compatibility not implemented")
+
+        # ---- 认证：有 encrypt_key 必须验签；否则兼容 verify_token；都没有拒绝 ----
+        if key:
+            ok, why = _check_signature(headers, raw, key)
+            if not ok:
+                return 200, _deny("签名校验失败", why, 403,
+                                  "bad signature: %s" % why)
+        elif vt:
+            if not _check_token(body, vt):
+                return 200, _deny("回调令牌校验失败", "token mismatch", 403,
+                                  "bad verification token")
+        else:
+            return 200, _deny(
+                "卡片回调认证未配置，操作已拒绝；请先配置 encrypt_key（或 verify_token）",
+                "encrypt_key and verify_token not configured", 503,
+                "auth not configured; callback rejected")
+
+        # ---- 新版信封校验：认证通过也不能把非 v2 信封送进 dispatch ----
+        if not _is_v2_card_callback(body):
+            return 200, _deny(
+                "卡片回调格式不受支持，仅接受新版 schema 2.0 card.action.trigger；旧版/其他格式兼容未实现",
+                "unsupported callback envelope; expected schema 2.0 card.action.trigger",
+                501, "unsupported callback envelope rejected")
+
+        # ---- 点击人白名单（dispatch_action 内校验，且先于 tok 占坑） ----
+        allowed = _allowed_open_ids(c)
+        if not allowed:
+            return 200, _deny("卡片回调未配置点击人白名单，操作已拒绝",
+                              "open_id/allow_open_ids not configured", 503,
+                              "allowlist empty; callback rejected")
+        return 200, _v2_response(
+            dispatch_action(body, allowed_open_ids=allowed, strict_v2=True))
     except Exception as e:
         return 200, _toast("error", "卡片回调处理失败：%s" % str(e)[:100])
 

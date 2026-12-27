@@ -220,8 +220,7 @@ def handle_event(raw):
 
     # 1) 配置回调地址时的校验
     if body.get("type") == "url_verification":
-        vt = (c.get("verify_token") or "").strip()
-        if vt and body.get("token") and body["token"] != vt:
+        if not vt_check(c, body.get("token")):
             _log({"kind": "verify", "error": "verify_token 不匹配"})
             return 403, {"code": 403}
         return 200, {"challenge": body.get("challenge")}
@@ -265,8 +264,12 @@ def handle_event(raw):
 
 
 def vt_check(c, got):
+    """校验 verify_token：未配置时保持旧行为放行（兼容旧部署）；
+    配置后 token 缺失或错误一律拒绝，不能因缺失而绕过。"""
     vt = (c.get("verify_token") or "").strip()
-    return (not vt) or (not got) or got == vt
+    if not vt:
+        return True
+    return isinstance(got, str) and got == vt
 
 
 def _mark_seen(eid):
@@ -360,12 +363,13 @@ def run_command(text, chat_id, open_id=""):
 
     # ── 演示模式开关：进出演示都先于一切指令判断 ──
     if low in ("演示", "demo", "演示模式"):
-        set_demo(chat_id, True)
+        if not set_demo(chat_id, True, open_id=open_id):
+            return "无法开启演示模式：缺少用户或会话标识。"
         return DEMO_HELLO
     if low in ("退出演示", "退出demo", "结束演示", "exit demo"):
-        set_demo(chat_id, False)
+        set_demo(chat_id, False, open_id=open_id)
         return "已退出演示模式，恢复真实数据。"
-    if is_demo(chat_id):
+    if is_demo(chat_id, open_id=open_id):
         return demo_reply(t, low, head, chat_id)
 
     if low in ("help", "帮助", "指令", "?", "？", "菜单"):
@@ -1178,26 +1182,107 @@ def clear_pending(chat_id):
 
 
 # ---------------- 演示模式（脱敏假数据，按会话开关） ----------------
-def is_demo(chat_id):
-    """该会话是否在演示模式（脱敏假数据）。24 小时自动过期。"""
+# 作用域：已鉴权的 open_id 优先（菜单事件通常没有 chat_id，只按 chat 存会让菜单
+# 和手动消息各看各的键）；没有 open_id 的旧调用仍按 chat_id 兼容。空作用域一律
+# 不读不写，旧版本遗留的空字符串 key 因此不会再让所有用户一起进演示。
+# 旧版本按 chat_id 存的状态：已鉴权路径仅在 open:<id> 不存在且带了非空 chat_id
+# 时，把该 chat 的有效旧状态一次性迁到 open:<id>（沿用旧 ts，不续期）。
+_DEMO_OPEN_PREFIX = "open:"
+
+
+def _demo_key(chat_id="", open_id=""):
+    """演示状态存储 key：有 open_id 用用户作用域，否则回退 chat_id（兼容旧调用）。
+
+    返回 "" 表示没有任何可用作用域，调用方不得读写空 key。
+    """
+    oid = (open_id or "").strip()
+    if oid:
+        return _DEMO_OPEN_PREFIX + oid
+    return (chat_id or "").strip()
+
+
+def _demo_live(p, now):
+    """演示状态项是否仍在 24h TTL 内（ts 沿用旧值，不续期）。"""
+    if not isinstance(p, dict):
+        return False
+    try:
+        ts = float(p.get("ts") or 0)
+    except (TypeError, ValueError):
+        return False
+    return now - ts <= DEMO_TTL
+
+
+def is_demo(chat_id="", *, open_id=""):
+    """该用户/会话是否在演示模式（脱敏假数据）。24 小时自动过期。
+
+    open_id 由已鉴权调用方传入：只看用户作用域；若 open:<id> 尚不存在，但传入
+    的非空 chat_id 有旧版按 chat 存且未过期的状态，则在锁内一次性迁到用户作用域
+    （沿用旧 ts，只删这个 chat 的旧 key）。没有 chat_id 的事件（菜单）无法推导
+    旧状态，仍只看 open key。空作用域/空字符串旧 key 一律不读不写；过期旧状态
+    不迁移、不写文件，也不会复活。旧调用只传 chat_id 时按原 chat 作用域兼容。
+    """
+    oid = (open_id or "").strip()
+    chat = (chat_id or "").strip()
+    open_key = _DEMO_OPEN_PREFIX + oid if oid else ""
+    key = open_key or chat
+    if not key:
+        return False
+    now = time.time()
     db = _load_json(DEMO_PATH, {})
-    p = db.get(chat_id)
-    if not p:
+    p = db.get(key)
+    if p:
+        if not _demo_live(p, now):
+            set_demo(chat_id, False, open_id=open_id)
+            return False
+        return True
+    if key in db:
+        # key 存在但内容不可用：按当前作用域视为非演示，不能用旧 chat 状态覆盖。
         return False
-    if time.time() - float(p.get("ts") or 0) > DEMO_TTL:
-        set_demo(chat_id, False)
+    if not open_key or not chat:
         return False
+
+    # open:<id> 不存在，且调用带了真实 chat_id：尝试一次性迁移旧版 chat 状态。
+    with _LOCK:
+        db = _load_json(DEMO_PATH, {})
+        now = time.time()
+        if open_key in db:
+            p = db.get(open_key)
+            return bool(p) and _demo_live(p, now)
+        legacy = db.get(chat)
+        if not legacy or not _demo_live(legacy, now):
+            # 无旧状态 / 旧状态已过期：正常走真实，不迁移也不写（过期不复活）。
+            return False
+        # 旧 ts 原样沿用，不延长 TTL；只删当前 chat 的旧 key，不动其他用户/群。
+        db[open_key] = {"ts": legacy.get("ts")}
+        db.pop(chat, None)
+        _save_json(DEMO_PATH, db)
+
     return True
 
 
-def set_demo(chat_id, on):
+def set_demo(chat_id, on, *, open_id=""):
+    """开关演示模式；有 open_id 按用户存，没有则按 chat_id 存（旧调用兼容）。
+
+    无作用域时不做任何写入并返回 False；成功写入返回 True。旧版本遗留的
+    空字符串 key 在任意一次写入时清掉（它不再被任何人读取）。open_id 作用域
+    写入/退出时也清掉当前 chat 的旧 key，避免退出后又被旧状态迁回演示。
+    """
+    key = _demo_key(chat_id, open_id)
+    if not key:
+        return False
+    oid = (open_id or "").strip()
+    chat = (chat_id or "").strip()
     with _LOCK:
         db = _load_json(DEMO_PATH, {})
+        db.pop("", None)
+        if oid and chat and chat != key:
+            db.pop(chat, None)
         if on:
-            db[chat_id] = {"ts": time.time()}
+            db[key] = {"ts": time.time()}
         else:
-            db.pop(chat_id, None)
+            db.pop(key, None)
         _save_json(DEMO_PATH, db)
+    return True
 
 
 def _resolve_plans(rows, tokens):

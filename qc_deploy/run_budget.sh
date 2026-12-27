@@ -56,5 +56,10 @@ rc=$?
 echo "[$(ts)] ===== rc=$rc =====" >> "$LOG"
 echo "$out" >> "$LOG"
 
+if [ $rc -ne 0 ]; then
+  echo "[$(ts)] ✗ 日预算预警失败：budget_alert.py 退出码 ${rc}" >> "$LOG"
+  exit "$rc"
+fi
+
 find logs -name 'budget-*.log' -mtime +90 -delete 2>/dev/null
 exit 0

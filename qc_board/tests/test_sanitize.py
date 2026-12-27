@@ -82,8 +82,9 @@ class SanitizeTest(unittest.TestCase):
 
     def test_feishu_message_id(self):
         f = repl()
-        out = f("msg=om_x100b7f3b0c59bcacdf1503908537af")
-        self.assertNotIn("om_x100b", out)
+        # 明显合成的消息 ID：中间嵌入伪造手机号段，验证整体替换为 om_*** 且不误判为手机号
+        out = f("msg=om_xfake13800000001abc")
+        self.assertNotIn("om_xfake", out)
         self.assertIn("om_***", out)
         # 手机号嵌在字母/下划线中间时不能误判
         self.assertNotIn("<手机号>", out)

@@ -71,12 +71,28 @@ fi
 
 echo "[$(ts)] ===== 开始 =====" >> "$LOG"
 
+NOTIFY="$ROOT/board/feishu_notify.py"
+[ -f "$NOTIFY" ] || NOTIFY="$ROOT/../qc_board/feishu_notify.py"
+
 out=$(python3 qc/monitor_multi.py 2>&1)
 rc=$?
 echo "$out" >> "$LOG"
 
 if [ $rc -ne 0 ]; then
-  echo "[$(ts)] 警告：monitor_multi.py 退出码 $rc" >> "$LOG"
+  echo "[$(ts)] ✗ 关键采集失败：monitor_multi.py 退出码 ${rc}；本轮不执行业务预警与业务推送（避免推送旧快照），仅保留故障/授权通知；最终退出码 ${rc}" >> "$LOG"
+  # 采集失败时只发故障/授权通知（--faults-only 不读业务数据，避免推送旧快照）。
+  # 原 quiet/force 原样透传；通知失败只记日志，不能覆盖原采集退出码。
+  FAULT_ARGS=(--send --faults-only)
+  [ $FORCE -eq 1 ] && FAULT_ARGS+=(--force)
+  [ $QUIET -eq 1 ] && FAULT_ARGS+=(--quiet)
+  if [ -f "$NOTIFY" ]; then
+    if ! python3 "$NOTIFY" "${FAULT_ARGS[@]}" >> "$LOG" 2>&1; then
+      echo "[$(ts)] 警告：故障/授权通知失败（不改变采集退出码 ${rc}）" >> "$LOG"
+    fi
+  else
+    echo "[$(ts)] 警告：未找到 feishu_notify.py，跳过故障/授权通知（不改变采集退出码 ${rc}）" >> "$LOG"
+  fi
+  exit "$rc"
 fi
 
 # 脚本内锁判定本轮跳过时，不要推送上一轮的旧消息
@@ -90,8 +106,6 @@ fi
 ALERT_ARGS=(--send)
 [ $FORCE -eq 1 ] && ALERT_ARGS+=(--force)
 [ $QUIET -eq 1 ] && ALERT_ARGS+=(--quiet)
-NOTIFY="$ROOT/board/feishu_notify.py"
-[ -f "$NOTIFY" ] || NOTIFY="$ROOT/../qc_board/feishu_notify.py"
 if ! python3 "$NOTIFY" "${ALERT_ARGS[@]}" >> "$LOG" 2>&1; then
   echo "[$(ts)] 警告：预警/故障告警失败（不中断本轮）" >> "$LOG"
 fi

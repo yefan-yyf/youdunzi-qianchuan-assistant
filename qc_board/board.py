@@ -55,6 +55,8 @@ def _brand_guard():
 SNAP_DIR = os.environ.get("QC_BOARD_SNAP") or os.path.join(HERE, "monitor")
 CONF_PATH = os.environ.get("QC_BOARD_CONF") or os.path.join(HERE, "board.json")
 WEB_DIR = os.environ.get("QC_BOARD_WEB") or os.path.join(HERE, "web")
+# pet.js 是 ~40MB 的桌宠脚本；GET /pet.js 必须按块流式发送，不能整文件 read()。
+PET_JS_CHUNK_BYTES = 64 * 1024
 # 按天归档（qc/archive.py 每天写）与导出台账：导出只给「还没导过 / 已被重刷改动过」的日期，
 # 所以反复点导出不会在硬盘上堆重复数据
 def _pick_archive_dir():
@@ -4108,6 +4110,56 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _open_pet_js(self):
+        """打开桌宠脚本并返回 (二进制文件对象, 字节数)。
+
+        只 open + fstat，不读正文；打不开/取不到大小时抛出原异常，由调用方
+        保持原有 404 语义。fstat 失败时先关掉刚打开的文件，避免泄漏句柄。
+        """
+        f = open(os.path.join(WEB_DIR, "pet.js"), "rb")
+        try:
+            size = os.fstat(f.fileno()).st_size
+        except Exception:
+            f.close()
+            raise
+        return f, size
+
+    def _stream_pet_js(self, f, size):
+        """把已打开的 pet.js 按 PET_JS_CHUNK_BYTES 分块写给客户端。
+
+        内存峰值只有一块（64KB），不再随 40MB 文件大小增长。Content-Length 用
+        fstat 得到的 size，并且最多只发 size 字节，保证头部与正文一致。
+        客户端断开（BrokenPipe/ConnectionReset）静默收尾；文件被截短或中途读
+        失败时断开 keep-alive，避免截断响应污染下一个请求。文件由 with 关闭。
+        """
+        with f:
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(size))
+                # v3.7.14：pet.js 是 40MB 品牌资产（base64 内嵌），之前只缓存 1 天——
+                # 用户每天第一次打开都要重下 40MB，反馈「刷新变慢」；URL 带 ?v= 版本号，
+                # 改文件名里的 v 才会失效，所以直接给 1 年 + immutable。
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                self.end_headers()
+                left = size
+                while left > 0:
+                    chunk = f.read(min(PET_JS_CHUNK_BYTES, left))
+                    if not chunk:
+                        # 文件在发送途中被截短：已经承诺的 Content-Length 发不满，
+                        # 不能继续 keep-alive（否则下一响应会被当成本响应正文）。
+                        self.close_connection = True
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                # 用户关页面/刷新/网络断了：正常现象，静默收尾，不输出 traceback。
+                self.close_connection = True
+            except OSError as e:
+                # 头可能已经发出，不能再改 404；断开连接，别让半截响应污染下一次请求。
+                self.close_connection = True
+                sys.stderr.write("[pet.js] 流式发送中断：%s\n" % e)
+
     def _user(self):
         conf = _conf()
         if not _users(conf):
@@ -4366,19 +4418,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/pet.js":
             # 宠物只是图片资源，无数据泄漏；演示页也要能玩
             try:
-                blob = open(os.path.join(WEB_DIR, "pet.js"), "rb").read()
+                f, size = self._open_pet_js()
             except Exception:
                 self._send(404, "{}")
                 return True
-            self.send_response(200)
-            self.send_header("Content-Type", "application/javascript; charset=utf-8")
-            self.send_header("Content-Length", str(len(blob)))
-            # v3.7.14：pet.js 是 40MB 品牌资产（base64 内嵌），之前只缓存 1 天——
-            # 用户每天第一次打开都要重下 40MB，反馈「刷新变慢」；URL 带 ?v= 版本号，
-            # 改文件名里的 v 才会失效，所以直接给 1 年 + immutable。
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
-            self.end_headers()
-            self.wfile.write(blob)
+            self._stream_pet_js(f, size)
             return True
 
         if path == "/api/ops/state":
@@ -4741,20 +4785,13 @@ class Handler(BaseHTTPRequestHandler):
             # v3.7.15：登录页也要显示宠物，所以必须在登录校验之前放行——
             # 未登录访问 /login 时浏览器会拉这个文件，放到 me=self._user() 之后
             # 会被 302 到 /login，登录页就永远等不到 window.YourCat。
+            # 40MB 资产不整文件读入内存：_open_pet_js + _stream_pet_js 分块发送。
             try:
-                blob = open(os.path.join(WEB_DIR, "pet.js"), "rb").read()
+                f, size = self._open_pet_js()
             except Exception as e:
                 self._send(404, "pet.js 缺失：%s" % e, "text/plain; charset=utf-8")
                 return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/javascript; charset=utf-8")
-            self.send_header("Content-Length", str(len(blob)))
-            # v3.7.14：pet.js 是 40MB 品牌资产（base64 内嵌），之前只缓存 1 天——
-            # 用户每天第一次打开都要重下 40MB，反馈「刷新变慢」；URL 带 ?v= 版本号，
-            # 改文件名里的 v 才会失效，所以直接给 1 年 + immutable。
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable")  # 浏览器缓存 1 天，二次打开秒开
-            self.end_headers()
-            self.wfile.write(blob)
+            self._stream_pet_js(f, size)
             return
 
         me = self._user()
@@ -6010,13 +6047,58 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self._send(400, json.dumps({"ok": False, "error": "格式错误"}, ensure_ascii=False))
                 return
-            adv = int(body.get("adv") or 0)
-            ad_id = int(body.get("ad_id") or 0)
+            if not isinstance(body, dict):
+                self._send(400, json.dumps({"ok": False, "error": "格式错误"}, ensure_ascii=False))
+                return
+            try:
+                adv = int(body.get("adv") or 0)
+                ad_id = int(body.get("ad_id") or 0)
+            except (TypeError, ValueError):
+                adv = ad_id = 0
             text = str(body.get("text") or "").strip()
+            # v3.7.12：推商品计划「挂选中的视频」逐条带 {item_id, product_id}。
+            # 只认这个结构：item_id 为正整数、product_id 缺省/0 或非负整数（0 由
+            # video.add 回落到计划默认商品）。校验后只透传这两个字段，坏结构 400，
+            # 不把未经校验的 dict 交给下游，也不让 TypeError 冒成 500。
+            raw_items = body.get("items")
+            item_pairs = []
+            if raw_items is not None:
+                if not isinstance(raw_items, list):
+                    self._send(400, json.dumps(
+                        {"ok": False, "error": "items 必须是列表"}, ensure_ascii=False))
+                    return
+                for x in raw_items:
+                    if not isinstance(x, dict) or set(x) - {"item_id", "product_id"}:
+                        self._send(400, json.dumps(
+                            {"ok": False, "error": "items 格式错误"}, ensure_ascii=False))
+                        return
+                    iid = x.get("item_id")
+                    pid = x.get("product_id")
+                    if pid is None:
+                        pid = 0
+                    if isinstance(iid, bool) or not isinstance(iid, int) or iid <= 0 or \
+                            isinstance(pid, bool) or not isinstance(pid, int) or pid < 0:
+                        self._send(400, json.dumps(
+                            {"ok": False, "error": "items 格式错误"}, ensure_ascii=False))
+                        return
+                    item_pairs.append({"item_id": iid, "product_id": pid})
             # v3.7.3：也支持直接传已解析好的 id（前端批量/单条预览后确认时用）
-            item_ids = [int(x) for x in (body.get("item_ids") or []) if str(x).isdigit()]
-            video_ids = [str(x) for x in (body.get("video_ids") or []) if x]
-            if not adv or not ad_id or (not text and not item_ids and not video_ids):
+            raw_item_ids = body.get("item_ids")
+            raw_video_ids = body.get("video_ids")
+            if (raw_item_ids is not None and not isinstance(raw_item_ids, list)) or \
+                    (raw_video_ids is not None and not isinstance(raw_video_ids, list)):
+                self._send(400, json.dumps(
+                    {"ok": False, "error": "参数格式错误"}, ensure_ascii=False))
+                return
+            try:
+                item_ids = [int(x) for x in (raw_item_ids or []) if str(x).isdigit()]
+            except (TypeError, ValueError):
+                self._send(400, json.dumps(
+                    {"ok": False, "error": "参数格式错误"}, ensure_ascii=False))
+                return
+            video_ids = [str(x) for x in (raw_video_ids or []) if x]
+            if not adv or not ad_id or (not text and not item_ids and not video_ids
+                                         and not item_pairs):
                 self._send(400, json.dumps({"ok": False, "error": "缺少参数"}, ensure_ascii=False))
                 return
             if me.get("scope") and adv not in me["scope"]:
@@ -6028,15 +6110,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 import video as _vid
-                if not item_ids and not video_ids:
+                if not item_ids and not video_ids and not item_pairs:
                     item_ids = _vid.items_from(text)
-                if not item_ids and not video_ids:
+                if not item_ids and not video_ids and not item_pairs:
                     self._send(200, json.dumps(
                         {"ok": False, "error": "没能从这段内容里认出视频 id（粘整段分享文案或视频链接都行）"},
                         ensure_ascii=False))
                     return
                 # v3.7.3：传了 video_ids 就走本地上传口径，否则走首页视频口径
-                res = _vid.add(adv, ad_id, aweme_ids=item_ids, video_ids=video_ids)
+                # v3.7.12：items 以 item_pairs 交给 video.add 按每条商品分组；
+                # 旧调用不带 items 时保持原来的 kwargs 形状，完全向后兼容。
+                kw = {"aweme_ids": item_ids, "video_ids": video_ids}
+                if item_pairs:
+                    kw["item_pairs"] = item_pairs
+                res = _vid.add(adv, ad_id, **kw)
                 self._send(200, json.dumps({"ok": True, "result": res}, ensure_ascii=False,
                                            default=str))
             except Exception as e:
@@ -6689,9 +6776,12 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(n).decode("utf-8", "ignore")
         pw = (parse_qs(raw).get("password") or [""])[0]
         conf = _conf()
-        if pw and _find_user(pw, conf):
+        u = _find_user(pw, conf) if pw else None
+        if u:
             self._login_ok(ip)
-            c = self._cookie_for(pw, 0)
+            # 签发必须用该账号当前的 pw_ver：logout-all 会把版本号 +1，
+            # 写死 0 会让主子账号登出后的重新登录立刻被判未登录。
+            c = self._cookie_for(pw, u.get("pw_ver") or 0)
             self.send_response(302)
             self.send_header("Location", "/")
             self.send_header("Set-Cookie", c)
@@ -6715,23 +6805,73 @@ LOGIN_HTML = """<!doctype html>
 <link rel="icon" href="/logo.png?v=20261204b" type="image/png">
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-background:#0d1014;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#e9ecf1}
-.box{width:340px;background:#161a20;border:1px solid #242a33;border-radius:16px;padding:34px 30px 30px;
-box-shadow:0 18px 50px rgba(0,0,0,.45)}
-h1{font-size:18px;margin:0 0 4px;font-weight:600;color:#e9ecf1}
-p.sub{margin:0 0 22px;font-size:12px;color:#6f7887}
-input{width:100%;height:42px;background:#1b2027;border:1px solid #242a33;border-radius:10px;padding:0 13px;
-font-size:14px;color:#e9ecf1;outline:none;transition:.15s;font-family:inherit}
-input::placeholder{color:#5b6472}
-input:focus{border-color:#4d8dff;box-shadow:0 0 0 3px rgba(77,141,255,.16)}
-button{width:100%;height:42px;margin-top:14px;border:0;border-radius:10px;background:#4d8dff;
-color:#fff;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit}
-button:hover{background:#3d7df0}
-.err{margin-top:12px;font-size:12px;color:#ff5d5d;background:rgba(255,93,93,.12);border-radius:8px;padding:8px 10px}
-.logo{text-align:center;margin-bottom:16px}
-.logo img{width:64px;height:64px;border-radius:19px;display:inline-block;
-box-shadow:0 10px 26px rgba(255,159,67,.22)}
+html{color-scheme:light}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;align-items:center;justify-content:center;
+padding:28px 16px 72px;overflow-x:hidden;color:#16202f;-webkit-font-smoothing:antialiased;
+font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+background-color:#e9eef6;
+background-image:radial-gradient(1000px 560px at 8% -10%,rgba(176,208,245,.72),rgba(176,208,245,0) 62%),
+radial-gradient(860px 500px at 100% 0%,rgba(206,211,245,.55),rgba(206,211,245,0) 60%),
+radial-gradient(620px 480px at 0% 104%,rgba(215,242,74,.18),rgba(215,242,74,0) 66%),
+linear-gradient(180deg,#e6edf7 0%,#eef2f8 38%,#f1f4f9 100%);
+background-attachment:fixed}
+::selection{background:rgba(215,242,74,.8);color:#16202f}
+.box{position:relative;width:min(396px,100%);padding:38px 34px 32px;border-radius:28px;overflow:hidden;
+border:1px solid rgba(255,255,255,.12);
+background:radial-gradient(360px 240px at 100% 0%,rgba(215,242,74,.18),rgba(215,242,74,0) 68%),
+radial-gradient(300px 240px at 0% 100%,rgba(47,123,245,.28),rgba(47,123,245,0) 72%),
+linear-gradient(155deg,#29384d 0%,#1b2433 58%,#17202d 100%);
+box-shadow:0 30px 80px rgba(20,32,52,.34),0 8px 24px rgba(20,32,52,.18)}
+.box::before{content:"";position:absolute;left:34px;top:0;width:54px;height:4px;border-radius:0 0 999px 999px;
+background:linear-gradient(90deg,#e4ff5c,#c3e234);box-shadow:0 0 18px rgba(215,242,74,.45)}
+.logo{text-align:center;margin-bottom:18px}
+.logo img{width:76px;height:76px;border-radius:22px;display:inline-block;
+box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 0 6px rgba(255,255,255,.06),0 16px 32px rgba(0,0,0,.36)}
+h1{font-size:21px;line-height:1.3;margin:0 0 6px;font-weight:700;letter-spacing:.4px;text-align:center;color:#f5f7fb}
+p.sub{margin:0 0 24px;font-size:12.5px;line-height:1.5;letter-spacing:.6px;text-align:center;color:#a9b8cc}
+.box input{display:block;width:100%;height:48px;padding:0 16px;border-radius:14px;border:1px solid #fff;
+background:#f7f9fc;color:#14181c;font-family:inherit;font-size:16px;line-height:1.2;outline:none;caret-color:#14181c;
+transition:border-color .18s,box-shadow .18s,background-color .18s}
+.box input:hover{border-color:#fff;background:#fff}
+.box input::placeholder{color:#5f6e86;opacity:1}
+.box input:focus{border-color:#d7f24a;background:#fff;box-shadow:0 0 0 4px rgba(215,242,74,.24)}
+.box input:-webkit-autofill,.box input:-webkit-autofill:hover,.box input:-webkit-autofill:focus{
+-webkit-text-fill-color:#14181c;box-shadow:0 0 0 1000px #f7f9fc inset;transition:background-color 600000s 0s,color 600000s 0s}
+.box button{display:block;width:100%;height:48px;margin-top:16px;padding:0 20px;border-radius:999px;
+border:1px solid #a9c41c;background:#d7f24a;color:#14181c;font-family:inherit;font-size:15px;font-weight:700;
+letter-spacing:2px;cursor:pointer;
+box-shadow:inset 0 0 0 1px rgba(20,28,45,.14),0 10px 24px rgba(140,170,25,.28);
+transition:background-color .15s,border-color .15s,box-shadow .15s,transform .08s}
+.box button:hover{background:#e4ff5c;border-color:#94ae12;
+box-shadow:inset 0 0 0 1px rgba(20,28,45,.14),0 12px 28px rgba(140,170,25,.34)}
+.box button:active{transform:translateY(1px);box-shadow:inset 0 0 0 1px rgba(20,28,45,.14),0 4px 12px rgba(140,170,25,.22)}
+.box button:focus-visible{outline:2px solid #f5f7fb;outline-offset:3px}
+.err{position:relative;margin-top:14px;padding:10px 12px 10px 36px;border-radius:12px;
+font-size:12.5px;line-height:1.6;color:#ffc9c4;background:rgba(255,93,93,.14);border:1px solid rgba(255,120,114,.34)}
+.err::before{content:"!";position:absolute;left:12px;top:50%;width:16px;height:16px;margin-top:-8px;
+border-radius:50%;background:#ff8d86;color:#2a1214;font-size:11px;line-height:16px;font-weight:800;text-align:center}
+body>div[style*="position:fixed"]{color:#46546b!important;padding:10px 14px calc(12px + env(safe-area-inset-bottom))!important;
+font-size:11.5px!important;line-height:1.9;
+background:linear-gradient(180deg,rgba(238,242,248,0),rgba(238,242,248,.88) 46%)}
+body>div[style*="position:fixed"] a{color:#3e4858!important;text-decoration:none!important;white-space:nowrap!important}
+body>div[style*="position:fixed"] a:hover{color:#1b2433!important;text-decoration:underline!important;text-underline-offset:3px}
+body>div[style*="position:fixed"] a:focus-visible{outline:2px solid #1b2433;outline-offset:2px;border-radius:4px}
+body>div[style*="position:fixed"] span{white-space:nowrap}
+@media (max-width:520px){
+body{align-items:flex-start;padding:clamp(28px,8vh,72px) 14px 96px}
+.box{padding:32px 24px 28px;border-radius:24px}
+.box::before{left:24px}
+.logo{margin-bottom:16px}
+.logo img{width:64px;height:64px;border-radius:19px}
+h1{font-size:20px}
+p.sub{margin-bottom:20px}
+}
+@media (max-height:620px){
+body{align-items:flex-start;padding-top:20px;padding-bottom:96px}
+}
+@media (prefers-reduced-motion:reduce){
+.box input,.box button{transition:none}
+}
 </style></head><body>
 <form class="box" method="post" action="/login">
   <div class="logo"><img src="/logo.png" alt="油墩子"></div>

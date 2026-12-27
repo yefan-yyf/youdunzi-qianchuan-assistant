@@ -419,7 +419,7 @@ tbody tr{cursor:pointer}
 .fl-nm{width:96px;flex:none;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fl-bar{flex:1 1 auto;height:16px;background:var(--card2);border-radius:4px;overflow:hidden;min-width:24px}
 .fl-bar i{display:block;height:100%;border-radius:4px;transition:width .35s}
-.fl-bar i.pay{background:linear-gradient(90deg,#0a84ff,#3aa0ff)}
+.fl-bar i.pay{background:linear-gradient(90deg,#33bcc2,#3aa0ff)}
 .fl-bar i.free{background:linear-gradient(90deg,#2e8b57,#45c07c)}
 .fl-v{width:92px;flex:none;text-align:right;font-variant-numeric:tabular-nums;color:var(--t2);font-size:11.5px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -428,12 +428,17 @@ tbody tr{cursor:pointer}
   .fl-row{gap:6px}}
 /* 商品表 */
 .sc-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.sc-tbl th{text-align:left;font-weight:500;color:var(--t4);font-size:11px;padding:6px 7px;
+/* v3.8.3 直播大屏两表统一列对齐：数值列（含 good-txt/risk-txt/muted 带 class 的
+   ROI 列）右对齐、表头与数据同向；只有时间列 / 商品列 / 状态列是左对齐。
+   原先 th 全局 text-align:left，而 td 继承全局规则靠右，表头和数据对不上。 */
+.sc-tbl th{text-align:right;font-weight:500;color:var(--t4);font-size:11px;padding:6px 7px;
   border-bottom:1px solid var(--line);white-space:nowrap}
-.sc-tbl td{padding:7px;border-bottom:1px solid var(--line2);color:var(--t2);
+.sc-tbl td{padding:7px;border-bottom:1px solid var(--line2);color:var(--t2);text-align:right;
   font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc-tbl th:first-child,.sc-tbl td:first-child{text-align:left}
+.sc-tbl.prod th:nth-child(2),.sc-tbl.prod td:nth-child(2){text-align:left}
 .sc-tbl tr:last-child td{border-bottom:0}
-.sc-tbl td.nm{white-space:normal;min-width:120px;color:var(--t1)}
+.sc-tbl td.nm{white-space:normal;min-width:120px;color:var(--t1);text-align:left}
 .sc-tbl .prod{display:flex;align-items:center;gap:8px}
 .sc-tbl .prod img{width:30px;height:30px;border-radius:6px;flex:none;object-fit:cover;background:var(--card2)}
 .sc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -1373,6 +1378,547 @@ tbody tr{cursor:pointer}
   padding:4px 9px;border-radius:5px;cursor:pointer;white-space:nowrap}
 .trd-rp .rp-menu{min-width:104px}
 .trd-rp .rp-menu button{padding:6px 10px;font-size:12px}
+
+/* ═══════════════════════════════════════════════════════════════════
+   v3.8 视觉主题（对齐 F2 确认稿）：浅蓝灰底 · 深色区块 · 荧光黄绿强调 · 青色/蓝色图表
+   仅 CSS 覆盖，不改 DOM / ID / 数据口径 / 交互。追加在最后，压过旧暗色规则。
+   ═══════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#eef2f8; --card:#ffffff; --card2:#f4f7fb; --line:#e4eaf2; --line2:#eef2f7;
+  --t1:#16202f; --t2:#46546b; --t3:#5f6e86; --t4:#8b97a9;
+  --blue:#2f7bf5; --blue-l:rgba(47,123,245,.10);
+  --green:#1f9d62; --green-l:rgba(31,157,98,.11);
+  --red:#dd514c; --red-l:rgba(221,81,76,.10);
+  --orange:#c9801f; --orange-l:rgba(201,128,31,.12);
+  --violet:#7657ee;
+  --lime:#d7f24a; --lime-d:#c3e234;
+  --ink:#1b2433; --ink2:#253144;
+  --shadow:0 6px 24px rgba(43,66,101,.07);
+  --shadow-lg:0 18px 50px rgba(35,55,88,.16);
+  color-scheme:light;
+}
+html{color-scheme:light}
+body{
+  background-color:#e9eef6;
+  background-image:
+    radial-gradient(1100px 520px at 6% -10%, rgba(176,208,245,.72), rgba(176,208,245,0) 62%),
+    radial-gradient(900px 500px at 100% -10%, rgba(206,211,245,.55), rgba(206,211,245,0) 60%),
+    linear-gradient(180deg,#e6edf7 0%,#eef2f8 38%,#f1f4f9 100%);
+  background-attachment:fixed;
+  color:var(--t1);
+}
+::selection{background:rgba(215,242,74,.8);color:#16202f}
+body, input, button, select, textarea{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+
+/* ── 桌面顶栏：原左侧栏改顶部导航（DOM/ID 全部保留，窄轨相关元素仅隐藏） ── */
+@media (min-width:901px){
+  .shell{display:block}
+  .sidebar{position:sticky;top:0;z-index:40;width:100%!important;height:auto;align-self:auto;
+    display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:16px;
+    padding:13px 28px;background:rgba(236,241,249,.82);
+    -webkit-backdrop-filter:saturate(160%) blur(18px);backdrop-filter:saturate(160%) blur(18px);
+    border-right:0;border-bottom:0;overflow:visible;box-shadow:none!important;transition:none}
+  .sidebar:hover,.sidebar.pinned{width:100%!important;box-shadow:none!important}
+  .sidebar .lbl,.sidebar .tab-txt{opacity:1;transform:none;pointer-events:auto;transition:none}
+  .side-pin,.side-sep,.side-label,.side-foot{display:none!important}
+  .brand{height:48px;padding:0;font-size:19px;font-weight:700;letter-spacing:.3px;color:#182437;gap:12px}
+  .brand .logo{width:42px;height:42px;border-radius:13px;box-shadow:0 4px 14px rgba(43,66,101,.14)}
+  .pagenav{flex-direction:row;gap:2px;margin:0;justify-self:center;flex:none;
+    background:var(--ink);padding:4px;border-radius:999px;box-shadow:0 8px 24px rgba(20,32,52,.18)}
+  .pagenav button{height:40px;padding:0 20px;border-radius:999px;justify-content:center;text-align:center;
+    gap:6px;font-size:13.5px;font-weight:600;color:#c6cfdd;white-space:nowrap}
+  .pagenav button .ico{width:auto;height:auto}
+  .pagenav button .ico svg{width:16px;height:16px}
+  .pagenav button:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .pagenav button.on{color:#1b2433;background:var(--lime);box-shadow:0 2px 8px rgba(190,220,40,.25)}
+  .pagenav button.on .ico{color:#1b2433}
+  /* 账户：右侧白色胶囊 + 下拉浮层（与窄屏同一套 acc-open 交互） */
+  .tabs{grid-area:auto;display:flex;flex-direction:row;align-items:center;gap:0;
+    padding:0 20px 0 0;justify-self:end;width:auto;max-width:300px;flex:none;overflow:visible;position:relative}
+  .tabs .tab{display:none;height:38px;min-height:38px;max-width:100%;padding:0 14px;gap:7px;
+    border:1px solid #fff;background:#fff;border-radius:999px;color:var(--t1);
+    box-shadow:0 3px 12px rgba(43,66,101,.10);overflow:hidden}
+  .tabs .tab.on{display:flex;align-items:center}
+  .tabs .tab .tab-ico{width:26px;height:26px;border-radius:50%;font-size:11px;color:#fff;
+    background:var(--ink);flex:none}
+  .tabs .tab .tab-txt{flex-direction:row;align-items:center;gap:6px;min-width:0}
+  .tabs .tab .tab-nm{font-size:12.5px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tabs .tab .mini{font-size:11px;color:var(--t3);opacity:1}
+  .tabs::after{content:'';position:absolute;right:7px;top:50%;width:6px;height:6px;
+    border-right:1.5px solid var(--t3);border-bottom:1.5px solid var(--t3);
+    transform:translateY(-70%) rotate(45deg);pointer-events:none}
+  .sidebar.acc-open .tabs::after{display:none}
+  .sidebar.acc-open .tabs{position:absolute;top:calc(100% + 2px);right:28px;left:auto;z-index:60;max-width:none;
+    width:310px;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:8px;
+    background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);
+    max-height:64vh;overflow-y:auto}
+  .sidebar.acc-open .tabs .tab{display:flex;width:100%;max-width:none;min-height:38px;height:auto;border-radius:10px;
+    border:1px solid transparent;background:none;box-shadow:none;padding:4px 8px;gap:9px}
+  .sidebar.acc-open .tabs .tab:hover{background:rgba(20,40,70,.045)}
+  .sidebar.acc-open .tabs .tab.on{background:var(--blue-l);border-color:rgba(47,123,245,.32)}
+  .sidebar.acc-open .tabs .tab.on .tab-ico{background:var(--blue);color:#fff}
+  .sidebar.acc-open .tabs .tab .mini{display:inline;color:var(--t2)}
+  .sidebar.acc-open .tabs .tab.on .mini{color:var(--t2)}
+
+  .wrap{padding:0 28px 48px}
+  header{position:relative;top:auto;z-index:30;background:none;border-bottom:0;
+    -webkit-backdrop-filter:none;backdrop-filter:none;padding-top:8px}
+  .hd{padding:0 28px;min-height:38px;display:flex;align-items:center;justify-content:flex-end;
+    flex-wrap:nowrap;gap:8px}
+  .meta{margin-left:auto;gap:8px;font-size:12px;color:var(--t3);align-items:center}
+  #upd{font-size:12px;color:var(--t3)}
+  .meta .btn{height:36px;padding:0 16px;border-radius:999px;font-size:12.5px;font-weight:500;
+    background:#fff;border:1px solid #fff;color:var(--t2);box-shadow:0 3px 12px rgba(43,66,101,.10)}
+  .meta .btn:hover{color:var(--t1);border-color:#fff;box-shadow:0 5px 18px rgba(43,66,101,.16)}
+  .meta .btn-ico{width:36px;padding:0}
+  .meta #reload{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 6px 18px rgba(20,32,52,.22)}
+  .meta #reload:hover{background:#263248;border-color:#263248;color:#fff}
+  .meta #hdr-ops{background:#fff;border-color:#fff}
+  .rowtop{justify-content:flex-end;align-items:center;padding-top:10px}
+  .ranges{padding-top:0}
+  .updline{display:none!important}
+  .rp-btn{height:36px;padding:0 16px;background:#fff;border:1px solid #fff;border-radius:999px;
+    color:#1b2433;font-size:12.5px;font-weight:600;box-shadow:0 3px 12px rgba(43,66,101,.09)}
+  .rp-btn:hover{border-color:#fff;box-shadow:0 5px 16px rgba(43,66,101,.14)}
+  .rp-menu{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg)}
+  .rp-menu button{color:var(--t2)}
+  .rp-menu button:hover{background:rgba(20,40,70,.05);color:var(--t1)}
+  .rp-menu button.on{color:#16202f;background:var(--lime);font-weight:600}
+  .scenes{padding-top:12px}
+}
+@media (min-width:1280px){
+  .sidebar{padding-right:250px}
+  header{position:fixed;top:0;right:0;left:auto;height:64px;padding:0;z-index:45;
+    display:flex;align-items:center;background:none;border:0;pointer-events:none}
+  .hd{height:64px;padding:0 28px 0 0;min-height:0;pointer-events:none}
+  .meta{pointer-events:auto;margin-left:0;flex-wrap:wrap;justify-content:flex-end;align-content:center;
+    row-gap:2px;max-width:230px}
+  /* v3.8.2 更新时间含完整日期时（约 224px @11.5px）也单行显示；230px 内完整不截断 */
+  #upd{flex:0 0 100%;min-width:0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .settings,.exp-panel{pointer-events:auto}
+  .rowtop{padding-top:16px}
+  .exp-panel{top:100%;margin-top:6px}
+}
+/* v3.8.2 1280 宽时 tabs 右缘在 1030：meta 占 230 + 右侧 12，仍留 8px 间距，不压账户胶囊 */
+@media (min-width:1280px) and (max-width:1439px){
+  .hd{padding-right:12px}
+}
+@media (min-width:1440px){
+  .pagenav{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+}
+
+/* ── 页面大标题（CSS 生成，仅装饰；不改 DOM） ── */
+#pg-overview::before,#pg-product::before,#pg-live::before{
+  display:block;font-size:27px;line-height:1.2;font-weight:700;letter-spacing:.5px;color:#142033;padding:18px 2px 0}
+#pg-overview::before{content:'投放概览'}
+#pg-product::before{content:'推商品'}
+#pg-live::before{content:'直播'}
+
+/* ── 通用表面：白卡片 + 柔和阴影 ── */
+.card{background:#fff;border:1px solid #fff;border-radius:18px;padding:18px 18px 12px;margin-top:14px;
+  box-shadow:var(--shadow);overflow:hidden}
+.card-hd{gap:10px;margin-bottom:10px}
+.card-hd h2{font-size:15px;font-weight:700;color:#16202f;letter-spacing:.1px}
+.card-hd .hint{font-size:12px;color:var(--t3)}
+.legend{color:var(--t2)}
+.kpis{gap:12px;margin-top:16px}
+.kpi{background:#fff;border:1px solid #fff;border-radius:18px;padding:15px 17px 13px;
+  box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.kpi .lab{font-size:12.5px;color:var(--t3)}
+.kpi .val{font-size:26px;font-weight:700;letter-spacing:-.5px;color:#16202f}
+.kpi .sub{color:var(--t3)}
+.kpi.click:hover{border-color:#c9d8ee;box-shadow:0 10px 26px rgba(43,66,101,.12)}
+.kpi.sel{border-color:var(--blue);box-shadow:0 0 0 2px rgba(47,123,245,.22),var(--shadow)}
+.kpi .pick{color:#9aa7b9}
+.kpi.sel .pick{color:var(--blue)}
+
+/* ── 日期/场景/分段选择器 ── */
+.scenes button{background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);color:#56677f;
+  border-radius:999px;padding:5px 14px;font-size:12.5px}
+.scenes button:hover{color:#16202f;border-color:#fff;background:#fff}
+.scenes button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.scenes button.on .sc-cnt{color:#b8c4d6}
+.scenes .sc-cnt{color:#7a889d}
+.sc-chip{border-color:rgba(201,128,31,.45);color:#b3741c}
+.sc-chip.uni{border-color:rgba(80,120,180,.4);color:#4d76b5}
+.subseg{display:flex;align-items:center;gap:4px;margin:12px 0;background:rgba(255,255,255,.72);
+  border:1px solid #fff;border-radius:999px;padding:4px;width:fit-content;max-width:100%;
+  box-shadow:var(--shadow)}
+.subseg button{border-radius:999px;color:#5d6e87;font-size:13px;height:30px}
+.subseg button:hover{color:#16202f}
+.subseg button.on{background:var(--ink);color:#fff;font-weight:600}
+.subseg-hint{color:var(--t4)}
+.seg{background:#eef2f8;border-radius:999px;padding:3px;gap:2px}
+.seg button{border-radius:999px;color:#5d6e87;height:26px;padding:0 12px}
+.seg button:hover{color:#16202f}
+.seg button.on{background:#fff;color:#16202f;font-weight:600;box-shadow:0 2px 8px rgba(43,66,101,.10)}
+.seg .top-menu{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg)}
+.seg .top-menu button{color:var(--t2);border-radius:8px}
+.seg .top-menu button:hover{background:rgba(20,40,70,.05);color:var(--t1)}
+.seg .top-menu button.on{background:var(--lime);color:#16202f}
+.pkw{background:#f5f8fc;border:1px solid var(--line);border-radius:999px;padding:3px 26px 3px 12px;color:var(--t1)}
+.pkw:focus{border-color:var(--blue);background:#fff}
+.pkw-x{color:var(--t4)}
+
+/* ── 整体看板 hero：浅蓝渐变 + 3 张磨砂卡片 + 深色指标块 + 白趋势卡 ── */
+#pg-overview > .card{
+  background:linear-gradient(120deg,#dfeafa 0%,#e8f0fb 46%,#e1ecf8 100%);
+  border:1px solid rgba(255,255,255,.7);border-radius:22px;padding:20px 20px 14px;
+  box-shadow:0 14px 40px rgba(52,86,133,.10)}
+#pg-overview .ovgrid{gap:14px;margin:2px 0 16px}
+#pg-overview .ovcard{background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.9);
+  border-radius:16px;padding:16px 18px;box-shadow:0 4px 14px rgba(47,77,120,.06)}
+#pg-overview .ovcard.click:hover{border-color:#fff;box-shadow:0 10px 26px rgba(47,77,120,.14)}
+#pg-overview .ovcard.sel{border-color:var(--blue);box-shadow:0 0 0 1px rgba(47,123,245,.35),0 8px 22px rgba(47,123,245,.15)}
+#pg-overview .ovcard .lab{font-size:12.5px;color:#4d5f7a}
+#pg-overview .ovcard .val{font-size:28px;font-weight:700;letter-spacing:-.6px;color:#132034;margin-top:4px}
+#pg-overview .ovcard .sub{color:#56677f}
+#pg-overview .ovcard .foot{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:10px}
+#pg-overview .ovcard .foot .spark{width:100%;height:42px;box-sizing:border-box;padding:9px 11px;
+  border-radius:12px;background:var(--ink);display:block}
+#pg-overview .ovgrid .ovcard:nth-child(2) .spark{background:#59c6c9}
+#pg-overview .ovcard.click .lab::after{border-bottom-color:rgba(20,40,70,.2)}
+#pg-overview .ovcard.sel .lab::after{border-bottom-color:var(--blue)}
+.cmp{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.cmp.up{background:rgba(31,157,98,.13);color:#128a52}
+.cmp.down{background:rgba(221,81,76,.11);color:#cf443f}
+.cmp.flat{background:rgba(20,40,70,.06);color:var(--t3)}
+.ovtabs{gap:4px;margin:2px 0 14px}
+.ovtabs button{padding:6px 14px;border-radius:999px;color:#5d6e87;font-size:13px;font-weight:500}
+.ovtabs button:hover{color:#16202f}
+.ovtabs button.on{color:#16202f;background:var(--lime);font-weight:700;box-shadow:0 3px 10px rgba(190,220,40,.28)}
+.ovbody{grid-template-columns:352px minmax(0,1fr);gap:14px;align-items:stretch}
+.ovmetrics{background:var(--ink);border:1px solid #263248;border-radius:18px;padding:14px;gap:8px;
+  box-shadow:0 12px 30px rgba(20,32,52,.18);align-content:start;
+  grid-template-columns:repeat(2,minmax(0,1fr))}
+.ovm{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:11px 12px}
+.ovm{min-width:0;overflow-wrap:anywhere}
+.ovmetrics .cmp{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.ovm .lab{font-size:11px;color:#9fb0c7}
+.ovm .val{font-size:19px;font-weight:600;color:#f4f7fb;margin-top:4px}
+.ovm .sub{color:#8798b0}
+.ovm.click:hover{border-color:rgba(215,242,74,.45)}
+.ovm.sel{border-color:var(--lime);box-shadow:0 0 0 1px rgba(215,242,74,.35) inset;background:rgba(255,255,255,.09)}
+.ovm.click .lab::after{border-bottom-color:rgba(255,255,255,.25)}
+.ovm.sel .lab::after{border-bottom-color:var(--lime)}
+.ovm:last-child{grid-column:span 2}
+.ovmetrics .cmp.up{background:rgba(31,157,98,.2);color:#7ce0a8}
+.ovmetrics .cmp.down{background:rgba(221,81,76,.2);color:#ff9a94}
+.ovmetrics .cmp.flat{background:rgba(255,255,255,.08);color:#a9b8cc}
+.ovchart{background:#fff;border-radius:18px;padding:14px 14px 8px;box-shadow:0 6px 20px rgba(43,66,101,.08);min-width:0}
+.ovchart .hint{color:#5f6e86}
+#pg-overview > .card > .hint{color:#5a6b83}
+.why-item{color:#8a6a12;background:rgba(200,162,39,.09);border-left-color:rgba(200,162,39,.55)}
+.why-item b{color:var(--t2)}
+
+/* ── 表格 ── */
+.tbl-wrap{margin:0 -18px;padding:0 18px}
+table{font-size:13px}
+th{background:#f7f9fc;color:var(--t3);border-bottom:1px solid var(--line)}
+td{color:#1d2839;border-bottom:1px solid var(--line2)}
+tbody tr:hover{background:#f5f8fc}
+.ct-tbl th,.ct-tbl td{background:transparent}
+.ct-tbl tr.ct-task:hover td{background:rgba(20,40,70,.04)}
+.ct-tbl tr.ct-today td{background:rgba(47,123,245,.07)}
+.ct-badge{background:rgba(47,123,245,.12);color:#2f6bf0}
+
+/* ── 直播间卡片 ── */
+.rgrid{gap:12px}
+.rcard{background:#fff;border:1px solid #fff;border-radius:16px;box-shadow:var(--shadow)}
+.rcard:hover{border-color:#c9d8ee}
+.rcard.live{border-color:rgba(221,81,76,.45)}
+.rc-kpi{background:#2a374c;border-radius:12px;overflow:hidden}
+.rc-kpi>div{background:var(--ink);padding:9px 10px}
+.rc-kpi .k{color:#93a4bc}
+.rc-kpi .v{color:#f1f5fb}
+.rc-kpi .v.g{color:#7ce0a8}
+.rc-kpi .v.r{color:#ff8d86}
+.rc-kpi .v.o{color:#ffc069}
+.rc-btn{background:#fff;border:1px solid var(--line);color:var(--t2);border-radius:999px;padding:5px 12px}
+.rc-btn:hover{color:var(--t1);border-color:#b9c8dc}
+.rc-btn.go{background:var(--blue-l);border-color:rgba(47,123,245,.42);color:var(--blue)}
+.rc-btn.go:hover{background:rgba(47,123,245,.18)}
+.rc-cov{background:#e9eef5}
+
+/* ── 图表浮层 ── */
+.tip{background:rgba(255,255,255,.98);border:1px solid #e2e9f3;color:var(--t1);border-radius:12px;
+  box-shadow:0 16px 44px rgba(28,45,72,.18);z-index:860}
+.tip .t-h{color:var(--t3)}
+.tip .k{color:var(--t2)}
+.tip b{color:#16202f}
+
+/* ── 计划清单 / 素材 ── */
+.plrow:hover{background:rgba(20,40,70,.025)}
+.plrow:hover .pl-name{color:var(--blue)}
+.g-chip[data-tip]:hover::after,.g-chip[data-tip].tip-open::after{background:#fff;color:var(--t2);
+  border:1px solid var(--line);box-shadow:0 12px 30px rgba(28,45,72,.18)}
+.mat-play{background:#e3eaf4;border-color:#dbe4f0}
+.mat-play::after{border-color:transparent transparent transparent #7c8ba1}
+.mat-play.playable:hover{filter:brightness(1.03)}
+.matdel:hover{color:var(--red);border-color:rgba(221,81,76,.4);background:rgba(221,81,76,.08)}
+.mat-r2:hover{background:rgba(20,40,70,.03)}
+.mat-r2-b .m2-v{color:var(--t2)}
+.mat-r2-b .m2-v.hi{color:var(--t1)}
+.ct-meta{color:#6b7a90}
+.ct-meta .ct-err{color:#b06f16}
+.ct-tbl td{color:var(--t2)}
+.trd-asof{color:#5a63d8}
+.trd-rng .seg{background:#eef2f8;border-color:var(--line);border-radius:999px;padding:2px}
+.trd-rng .seg button{border-radius:999px}
+.trd-rng .seg button.on{background:var(--ink);color:#fff}
+.trd-rp .rp-btn{height:26px;padding:0 10px;font-size:11.5px}
+.trd-rp .rp-menu{min-width:104px}
+
+/* ── 抽屉 ── */
+#drawer{background:#fff;border-left:1px solid #e8edf5;box-shadow:-24px 0 70px rgba(28,45,72,.16)}
+#drw-hd{padding:16px 16px 12px;border-bottom:1px solid var(--line2);background:#fff}
+#drw-nm{font-size:15px;font-weight:700;color:#16202f}
+#drw-sub{color:var(--t3)}
+#drw-x:hover{color:var(--t1);background:#f2f6fb}
+#drw-bd{padding:0 16px 18px}
+.trd-sec,.ct-sec{border-bottom:1px solid var(--line2)}
+.trd-h .trd-lab{color:var(--t2);font-weight:500}
+.trd-note b{color:var(--t2)}
+
+/* ── 浮层/弹窗（白底；视频区保持黑底） ── */
+#scrwrap{background:rgba(20,30,46,.55)}
+#scrbox{background:#eef2f8;border:1px solid #fff;box-shadow:0 30px 90px rgba(20,32,52,.35)}
+#ctlwrap,#ctwrap,#vidwrap{background:rgba(20,30,46,.55)}
+#ctlbox,#ctbox{background:#fff;border:1px solid #fff;box-shadow:0 30px 90px rgba(20,32,52,.32)}
+#vidbox{background:#fff;box-shadow:0 30px 90px rgba(20,32,52,.35)}
+#vidhead,#ctlhead,#cthead{background:#fff;border-bottom:1px solid var(--line2)}
+#vidt,#ctl-title,#ct-title{color:#16202f}
+#vidx,#ctl-x,#ct-x,#scr-x{color:var(--t3)}
+#vidx:hover,#ctl-x:hover,#ct-x:hover,#scr-x:hover{color:var(--t1);border-color:var(--line);background:var(--card2)}
+.qc-toast{background:#1b2433;color:#eef3fa;border-color:#2a374c}
+.qc-toast.ok{background:#14301f;border-color:#1f5c34;color:#7ee0a3}
+.qc-toast.bad{background:#331819;border-color:#6b2a2c;color:#ff9a9a}
+.skel{background:linear-gradient(90deg,#eef2f8 25%,#e2e9f3 37%,#eef2f8 63%);background-size:400% 100%;animation:sk 1.2s infinite}
+.ctl-tabs button.on,.ctl-age label.on{background:var(--blue-l);border-color:rgba(47,123,245,.45);color:var(--t1)}
+.ctl-mat:hover{background:rgba(20,40,70,.035)}
+.pc-tool.on{border-color:var(--blue);background:var(--blue-l)}
+.mat-sort .ms-seg{background:#eef2f8;border-radius:999px}
+.mat-sort .ms-seg button{border-radius:999px}
+.mat-sort .ms-seg button.on{background:var(--ink);color:#fff}
+.mat-list{background-image:none!important}
+.trd-rng-tip{color:var(--t4)}
+#live-list table{min-width:1040px}
+body{overflow-x:clip}
+.foot{color:var(--t4)}
+.beian{border-top-color:var(--line)!important}
+input[type=date]{color-scheme:light}
+.custbar input[type=date]{color-scheme:light;background:#f5f8fc;color:var(--t1)}
+.custbar button{background:#fff;border-color:var(--line);color:var(--t2);border-radius:999px;padding:0 16px}
+.custbar button:hover{color:var(--t1);border-color:#b9c8dc}
+.custbar button#d-apply{background:var(--ink);border-color:var(--ink);color:#fff}
+.custbar button.ghost{background:transparent;color:var(--t3);border-color:transparent}
+.exp-panel{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lg)}
+.exp-panel input[type=date]{background:#f5f8fc;color:var(--t1)}
+.exp-accs label{background:#f5f8fc;border-color:var(--line);color:var(--t2);border-radius:999px}
+.exp-accs label.on{background:var(--blue-l);border-color:var(--blue);color:var(--t1)}
+.exp-btns{border-top-color:var(--line2)}
+.settings-menu{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg)}
+.settings-menu .btn{color:var(--t2);background:none;border:none;box-shadow:none;border-radius:8px}
+.settings-menu .btn:hover{color:var(--t1);background:rgba(20,40,70,.05)}
+.btn{background:#fff;border:1px solid var(--line);color:var(--t2);border-radius:10px;height:32px;padding:0 12px;
+  font-size:12.5px;font-weight:500;box-shadow:0 1px 2px rgba(35,55,88,.04)}
+.btn:hover{border-color:#b9c8dc;color:var(--t1)}
+.rc-ft{background:transparent}
+
+/* ── 窄屏：切到浅色 + 深色导航胶囊（结构沿用原顶部两行） ── */
+@media (max-width:900px){
+  body{background-attachment:scroll}
+  .sidebar{background:rgba(238,243,250,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    border-bottom:1px solid rgba(255,255,255,.8);box-shadow:0 4px 18px rgba(40,64,100,.06)!important}
+  .pagenav{background:var(--ink);border-radius:999px;padding:3px;gap:2px}
+  .pagenav button{height:32px;padding:0 9px;border-radius:999px;font-size:12px;color:#c6cfdd}
+  .pagenav button.on{background:var(--lime);color:#1b2433}
+  .pagenav button.on .ico{color:#1b2433}
+  .tabs .tab{background:#fff;border-color:#fff;box-shadow:0 3px 10px rgba(43,66,101,.10)}
+  .tabs .tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tabs .tab.on .tab-ico{background:none;color:var(--lime)}
+  .tabs .tab.on .mini{color:#c3cbd9}
+  .tabs .tab .tab-ico{color:#fff;background:var(--ink)}
+  .sidebar.acc-open .tabs{background:#fff;border-color:var(--line);border-radius:14px;box-shadow:var(--shadow-lg)}
+  .sidebar.acc-open .tabs .tab{background:none;border-color:transparent;box-shadow:none}
+  .sidebar.acc-open .tabs .tab.on{background:var(--blue-l);border-color:rgba(47,123,245,.32);color:var(--t1)}
+  .sidebar.acc-open .tabs .tab.on .tab-ico{background:var(--blue);color:#fff}
+  .sidebar.acc-open .tabs .tab.on .mini{color:var(--t2)}
+  .meta .btn{background:#fff;border-color:#fff;box-shadow:0 3px 10px rgba(43,66,101,.10);color:#243149;
+    height:30px;padding:0 11px;border-radius:999px}
+  #upd{color:var(--t3)}
+  .updline{color:var(--t2)}
+  .updline b{color:var(--t1)}
+  .rowtop{padding-top:12px}
+  .ranges{padding-top:0}
+  #pg-overview::before,#pg-product::before,#pg-live::before{font-size:23px;padding:14px 2px 0}
+  #pg-overview > .card{padding:16px 14px 10px;border-radius:18px}
+  .card{padding:15px 14px 10px;border-radius:16px}
+  .kpi{padding:13px 13px 11px;border-radius:16px}
+  .ovbody{grid-template-columns:1fr;gap:12px}
+  .ovmetrics{padding:12px}
+  .tbl-wrap{margin:0 -14px;padding:0 14px}
+  .rc-kpi{border-radius:0}
+  .exp-panel{background:#fff}
+  .scenes button{padding:5px 12px}
+}
+
+/* v3.8.4 触屏标题浮窗：手机上点标题会同时带 :hover，原 @media(hover:none) 的
+   `:hover::after{display:none}` 会把 .tip-open 的浮窗也一起压掉（点了没反应）。
+   这里让「已点开」优先于「无 hover 设备的 hover 抑制」，触屏点一下才真正出提示。 */
+@media (hover:none){
+  .mat-title[data-tip]:hover:not(.tip-open)::after{display:none}
+  .mat-title[data-tip].tip-open::after{display:block}
+}
+
+/* v3.8 桌宠让位：openPlan()/closeDrawer() 已经维护 body.drawer-open。
+   抽屉打开时桌宠 / 气泡 / 隐藏按钮都不压住抽屉里的预算、ROI 输入与操作按钮；
+   关闭抽屉自动恢复（用户原隐藏状态仍由 pet.js 的 inline opacity 与 pet_on 决定，
+   pet.js 原文件不动，点击 / jumpTo / 开关逻辑都不受影响）。 */
+body.drawer-open #yc-cat,
+body.drawer-open #yc-bubble,
+body.drawer-open #yc-toggle{opacity:0 !important;visibility:hidden !important;pointer-events:none !important}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   v3.8.3 右侧计划抽屉：浅色页面 + 深色撞色抽屉（墨蓝底 / 荧光黄绿选中态）
+   - 只作用于 #drawer 内部；不改页面浅色主题、不改任何功能/权限/数据口径。
+   - 在 #drawer 上重新定义主题变量，变量驱动的组件（tag/btn/input/empty…）自动换肤；
+     下面再逐个覆盖写死浅色/白底的旧规则（媒体查询里的 .rp-btn/.rp-menu/.seg 等）。
+   - 深底 #141f30 上：t1 17:1、t2 10:1、t3 6.5:1、t4 5.1:1；lime 选中态 12:1。
+   ═══════════════════════════════════════════════════════════════════════ */
+#drawer{
+  --bg:#0e1624; --card:#141f30; --card2:#1c2b40; --line:#2b3d55; --line2:#223146;
+  --t1:#f2f6fc; --t2:#c9d5e4; --t3:#a6b5c9; --t4:#8b9cb2;
+  --blue:#77baff; --blue-l:rgba(119,186,255,.14);
+  --green:#63e0a4; --green-l:rgba(99,224,164,.14);
+  --red:#ff8a80; --red-l:rgba(255,138,128,.13);
+  --orange:#ffbe73; --orange-l:rgba(255,190,115,.13);
+  --violet:#bcaaff; --ink:#0b1320;
+  background:var(--card); color:var(--t2);
+  border-left:1px solid #31465f;
+  box-shadow:-26px 0 70px rgba(8,16,28,.38), inset 1px 0 0 rgba(215,242,74,.16);
+  color-scheme:dark;
+}
+#drawer #drw-hd{background:linear-gradient(180deg,#1b2a3f 0%,#141f30 100%);border-bottom:1px solid var(--line);position:relative}
+#drawer #drw-hd::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,rgba(215,242,74,.65),rgba(215,242,74,0) 64%)}
+#drawer #drw-nm{color:var(--t1)}
+#drawer #drw-sub{color:var(--t3)}
+#drawer #drw-x{color:var(--t3);border-color:transparent}
+#drawer #drw-x:hover{color:#16202f;background:var(--lime);border-color:var(--lime)}
+#drawer #drw-bd{color:var(--t2);scrollbar-color:#3b506c transparent}
+#drawer #drw-bd::-webkit-scrollbar-thumb{background:#3b506c}
+#drawer .trd-sec,#drawer .ct-sec{border-bottom-color:var(--line)}
+#drawer .trd-lab{color:var(--t1)}
+#drawer .trd-h .trd-arrow{color:var(--t3)}
+#drawer .trd-sum{color:var(--t3)}
+#drawer .trd-rng-tip{color:var(--t4)}
+#drawer .trd-note{color:var(--t3)}
+#drawer .trd-note b{color:var(--t2)}
+#drawer .trd-asof{color:#c9baff}
+#drawer .trd-leg{color:var(--t3)}
+#drawer .empty{color:var(--t3)}
+/* 区间/排序分段：深底轨道 + lime 选中（撞色）；覆盖主题 #eef2f8 轨道与 ink 选中 */
+#drawer .trd-rng .seg,#drawer .mat-sort .ms-seg{background:#0d1726;border:1px solid var(--line);border-radius:999px}
+#drawer .trd-rng .seg button,#drawer .mat-sort .ms-seg button{color:var(--t3)}
+#drawer .trd-rng .seg button:hover:not(.on),#drawer .mat-sort .ms-seg button:hover:not(.on){color:var(--t1)}
+#drawer .trd-rng .seg button.on,#drawer .mat-sort .ms-seg button.on{background:var(--lime);color:#16202f;font-weight:600}
+#drawer .mat-sort .ms-lab{color:var(--t3)}
+#drawer .mat-sort .ms-tog{color:var(--lime)}
+/* 趋势区间下拉（含 ≤900 的白底媒体覆盖） */
+#drawer .rp-btn{background:#1b2a3f;border-color:#344962;color:var(--t1);font-weight:500}
+#drawer .rp-btn:hover{border-color:var(--lime);color:#fff}
+#drawer .rp-arrow{color:var(--t3)}
+#drawer .rp-menu{background:#1b2a3f;border:1px solid #3a506c;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+#drawer .rp-menu button{color:var(--t2)}
+#drawer .rp-menu button:hover{background:rgba(255,255,255,.08);color:#fff}
+#drawer .rp-menu button.on{background:var(--lime);color:#16202f;font-weight:600}
+/* 抽屉内表格（调控台账）：全局 th 浅灰底 / td 深字 / hover 浅蓝全部压掉 */
+#drawer th{background:#101b2b;color:var(--t4);border-bottom-color:var(--line)}
+#drawer td{color:var(--t2);border-bottom-color:var(--line2)}
+#drawer tbody tr:hover{background:rgba(255,255,255,.035)}
+#drawer .ct-tbl th,#drawer .ct-tbl td{background:transparent;border-bottom-color:var(--line2)}
+#drawer .ct-tbl th{color:var(--t4)}
+#drawer .ct-tbl tr.ct-task:hover td{background:rgba(255,255,255,.055)}
+#drawer .ct-tbl tr.ct-today td{background:rgba(215,242,74,.09)}
+#drawer .ct-tbl tr.ct-today:hover td{background:rgba(215,242,74,.15)}
+#drawer .ct-meta{color:var(--t3)}
+#drawer .ct-meta .ct-err{color:var(--orange)}
+#drawer .ct-badge{background:rgba(215,242,74,.14);color:var(--lime)}
+#drawer .ct-n{color:var(--t2)}
+#drawer .ct-dmat .m{background:#0d1726;border-color:#2b3d55}
+#drawer .ct-dmat .m .vt{color:var(--t3)}
+/* 素材两行式 */
+#drawer .mat-r2{border-bottom-color:var(--line2)}
+#drawer .mat-r2:hover{background:rgba(255,255,255,.05)}
+#drawer .mat-r2-t .r2-title{color:var(--t1)}
+#drawer .mat-r2-t .r2-title.playable:hover{color:#9dcaff}
+#drawer .mat-r2-b .m2-k{color:var(--t4)}
+#drawer .mat-r2-b .m2-v{color:var(--t2)}
+#drawer .mat-r2-b .m2-v.hi{color:var(--t1)}
+#drawer .mat-r2-b .m2-v.dim{color:var(--t4)}
+#drawer .mat-play{background:#0b1320;border-color:#3a4d66}
+#drawer .mat-play::after{border-color:transparent transparent transparent #d7e2f0}
+#drawer .mat-play.playable:hover{border-color:var(--lime);filter:brightness(1.08)}
+#drawer .mat-play.loading{background:linear-gradient(100deg,rgba(255,255,255,.05),rgba(255,255,255,.14),rgba(255,255,255,.05));background-size:200% 100%}
+#drawer .matdel{color:var(--t3);opacity:.9}
+#drawer .matdel:hover{color:#ffb3ad;border-color:rgba(255,138,128,.55);background:rgba(255,138,128,.14)}
+#drawer .mat-note{color:var(--t3)}
+#drawer .mat-ops{border-top-color:var(--line)}
+#drawer .mat-ops .ops-lab{color:var(--t3)}
+#drawer .tag.weak,#drawer .tag.idle{color:var(--t3);background:rgba(255,255,255,.07)}
+#drawer .tag.ok{color:var(--green);background:var(--green-l)}
+#drawer .tag.bad,#drawer .tag.dry{color:var(--red);background:var(--red-l)}
+#drawer .tag.risk{color:var(--orange);background:var(--orange-l)}
+/* 操作栏按钮/输入框（含 disabled / hover / focus） */
+#drawer .matbtn{background:#1c2b40;border-color:#3a4e68;color:var(--t1)}
+#drawer .matbtn:hover{border-color:var(--lime);color:#fff}
+#drawer .matbtn:active{background:#26384f}
+#drawer .matbtn:disabled{opacity:.45;cursor:not-allowed;border-color:#2b3d55}
+#drawer .matbtn.go{background:var(--lime);border-color:var(--lime);color:#16202f;font-weight:600}
+#drawer .matbtn.go:hover{filter:brightness(1.06);color:#16202f}
+#drawer .matbtn.go:disabled{background:rgba(215,242,74,.16);border-color:rgba(215,242,74,.26);color:var(--t2);opacity:.6}
+#drawer .matin,#drawer .mat-ta{background:#0e1828;border-color:#3a4e68;color:var(--t1);caret-color:var(--lime)}
+#drawer .matin::placeholder,#drawer .mat-ta::placeholder{color:var(--t4)}
+#drawer .matin:hover,#drawer .mat-ta:hover{border-color:#4d6584}
+#drawer .matin:focus,#drawer .mat-ta:focus{border-color:var(--lime);outline:2px solid rgba(215,242,74,.28);outline-offset:1px}
+#drawer input[type=file]{color:var(--t2)}
+#drawer input[type=file]::file-selector-button{background:#1c2b40;border:1px solid #3a4e68;color:var(--t1);border-radius:6px;padding:3px 8px;font-family:inherit}
+/* 加素材面板 */
+#drawer .mat-add-in{background:#1a283c;border-color:#32465f}
+#drawer .mat-src-b{background:#101b2b;border-color:#33475f;color:var(--t2)}
+#drawer .mat-src-b:hover{color:#fff;border-color:#4d6584}
+#drawer .mat-src-b.on{background:rgba(215,242,74,.14);border-color:var(--lime);color:var(--lime);font-weight:600}
+#drawer .mat-add-tip,#drawer .mat-add-st{color:var(--t3)}
+#drawer .mat-add-st.ok{color:var(--green)}
+#drawer .mat-add-st.bad{color:var(--red)}
+#drawer .mat-lib-list,#drawer .mat-vid-list{background:#0d1726;border-color:#32465f}
+#drawer .mat-lib-it:hover,#drawer .mat-vid-it:hover{background:#1e3048}
+#drawer .mat-lib-n,#drawer .mat-vid-n{color:var(--t1)}
+#drawer .mat-lib-d,#drawer .mat-vid-d{color:var(--t4)}
+#drawer .mat-aweme-hd{color:var(--t3)}
+#drawer .mat-aweme-hd b{color:var(--t1)}
+#drawer .mat-vid-cv{background:#000;border:1px solid #33475f}
+#drawer .mat-vid-it input{accent-color:var(--lime)}
+/* 键盘焦点：统一 lime 高亮环（深底上 12:1，清晰可见） */
+#drawer button:focus-visible,#drawer input:focus-visible,#drawer textarea:focus-visible,
+#drawer select:focus-visible,#drawer [tabindex]:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+
+/* 悬浮标题气泡：浅色页面上的深底卡片，文字改亮色（原 color:var(--t2) 在深底上深字不可读） */
+.mat-title[data-tip]:hover::after,.mat-title[data-tip].tip-open::after{
+  background:#0e1624;color:#e8eef6;border-color:#33475f;box-shadow:0 12px 34px rgba(8,16,28,.45)}
+
+/* 窄屏看板：ovbody 网格轨道允许收缩，修 360 宽 ovmetrics/ovchart 越界 5px */
+.ovbody{min-width:0}
+.ovbody>*{min-width:0}
+@media (max-width:900px){.ovbody{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){
+  .ovmetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ovmetrics{gap:8px;padding:10px 8px}
+  .ovm{min-width:0;padding:10px 8px}
+  .ovmetrics .cmp{font-size:10.5px;padding:2px 7px}
+  .ovm .val{font-size:17px}
+}
 </style>
 </head>
 <body>
@@ -1546,8 +2092,8 @@ tbody tr{cursor:pointer}
       <h2 id="h-curve">分时</h2>
       <span class="hint" id="h-curve-sub">—</span>
       <div class="legend" id="legend1">
-        <span><i style="background:#0a84ff"></i>消耗</span>
-        <span><i class="ln" style="background:#ff9f43"></i>ROI</span>
+        <span><i style="background:#33bcc2"></i>消耗</span>
+        <span><i class="ln" style="background:#f0a23c"></i>ROI</span>
       </div>
     </div>
     <canvas id="cv-hour" class="chart"></canvas>
@@ -1558,8 +2104,8 @@ tbody tr{cursor:pointer}
       <h2 id="h-day">近 7 日</h2>
       <span class="hint">点按柱子看当日明细</span>
       <div class="legend">
-        <span><i style="background:#0a84ff"></i>消耗</span>
-        <span><i class="ln" style="background:#ff9f43"></i>ROI</span>
+        <span><i style="background:#33bcc2"></i>消耗</span>
+        <span><i class="ln" style="background:#f0a23c"></i>ROI</span>
       </div>
     </div>
     <canvas id="cv-day" class="chart sm"></canvas>
@@ -1802,11 +2348,12 @@ const auditTxt = v => {
 };
 
 const C = {
-  grid:'#2a2a2f', grid0:'#333338', axis:'#7c7c84',
-  bar1:'#0a84ff', bar1b:'#0a1f3d',
-  today1:'#8b6cff', today1b:'#2b2258',
-  open1:'#5a6f92', open1b:'#1a2130',
-  roi:'#ff9f43', card:'#1d1d21', red:'#ff5d5d', txt:'#5a5a62'
+  // v3.8 浅色主题：白卡上的青/蓝柱、橙色 ROI 线、深色刻度（原暗色值已对照 F2 换掉）
+  grid:'#e9eef5', grid0:'#d6dee9', axis:'#67768c',
+  bar1:'#42c3c7', bar1b:'#9de4e5',
+  today1:'#5b8def', today1b:'#2f6ad9',
+  open1:'#c3cfdf', open1b:'#9fb0c5',
+  roi:'#f0a23c', card:'#ffffff', red:'#e0524c', txt:'#5a6577'
 };
 
 function drawCombo(cv, labels, bars, rois, opt){
@@ -1818,10 +2365,49 @@ function drawCombo(cv, labels, bars, rois, opt){
   c.setTransform(dpr,0,0,dpr,0,0);
   c.clearRect(0,0,W,H);
 
-  const pad = {t:opt.top??20, r:42, b:26, l:46};
-  const cw = W-pad.l-pad.r, ch = H-pad.t-pad.b;
   const n = bars.length;
   if(!n) return;
+  // v3.8.3 深色抽屉配色：同一张趋势图在深色抽屉里改用亮刻度/亮柱值/亮 ROI 轴，
+  // 页面白卡仍沿用 C（浅色主题）。仅影响画布像素，不改数据与命中逻辑。
+  const K = opt.dark ? {
+    grid:'rgba(255,255,255,.10)', grid0:'rgba(255,255,255,.24)', axis:'#a9b8cc',
+    bar1:'#43c9cf', bar1b:'#2c98a3',
+    today1:'#8fb4ff', today1b:'#5a7fe0',
+    open1:'#5b6f88', open1b:'#465a73',
+    roi:'#ffb454', card:'#172233', red:'#ff7b72', txt:'#e6edf7'
+  } : C;
+
+  // v3.8 分时柱值直标（showVal:'auto'）：每个有数的柱子都直接写消耗金额，hover/点按
+  // 仍然走 tip 显示全部指标；这里不改变数据、不补零。0 / 空槽不写字（不把没消耗的小时
+  // 说成有消耗）。窄图/多柱时自动改竖排并缩字，保证相邻标签不压字。
+  const autoVal = opt.showVal === 'auto';
+  const valText = v => opt.valFmt ? opt.valFmt(v)
+    : (v>=10000 ? (v/10000).toFixed(1)+'万' : String(Math.round(v)));
+  const valLabels = autoVal ? bars.map(v => (v > 0 ? valText(v) : null)) : null;
+  const narrow = W < 420;
+  const basePad = { l: narrow ? 34 : 46, r: narrow ? 22 : 42, b: 26 };
+  let valMode = null, valFs = 10.5, valTop = 0;
+  if(autoVal){
+    const baseSlot = (W - basePad.l - basePad.r) / n;
+    c.font = '600 10.5px -apple-system,PingFang SC,sans-serif';
+    let maxW = 0;
+    for(const t of valLabels) if(t) maxW = Math.max(maxW, c.measureText(t).width);
+    if(baseSlot >= 22 && maxW + 8 <= baseSlot){
+      // 横排：每根柱子宽度够放一条金额，直接放柱顶
+      valMode = 'h'; valTop = 10.5 + 6;
+    }else{
+      // 竖排：字高占的横向宽度 ≈ 1.22×字号，压在 slot 里不碰邻柱；顶距按最长的金额留
+      valMode = 'v';
+      valFs = Math.max(6, Math.min(10.5, baseSlot / 1.22));
+      c.font = '600 ' + valFs + 'px -apple-system,PingFang SC,sans-serif';
+      maxW = 0;
+      for(const t of valLabels) if(t) maxW = Math.max(maxW, c.measureText(t).width);
+      valTop = maxW + 8;
+    }
+  }
+  const pad = { t: Math.max(opt.top ?? 20, valMode ? valTop + 2 : 0),
+                r: basePad.r, b: basePad.b, l: basePad.l };
+  const cw = W-pad.l-pad.r, ch = H-pad.t-pad.b;
 
   const slot = cw/n;
   const bw = Math.max(3, Math.min(slot*0.56, 34));
@@ -1835,21 +2421,22 @@ function drawCombo(cv, labels, bars, rois, opt){
   const yB = v => pad.t + ch - (v/maxBar)*ch;
   const yR = v => pad.t + ch - (v/maxRoi)*ch;
 
-  c.font = '11px -apple-system,PingFang SC,sans-serif';
+  const tickFs = narrow ? 10 : 11;
+  c.font = tickFs + 'px -apple-system,PingFang SC,sans-serif';
   c.textBaseline = 'middle';
   const steps = 4;
   for(let i=0;i<=steps;i++){
     const v = maxBar/steps*i, y = yB(v);
-    c.strokeStyle = i===0 ? C.grid0 : C.grid;
+    c.strokeStyle = i===0 ? K.grid0 : K.grid;
     c.lineWidth = 1;
     c.beginPath(); c.moveTo(pad.l, Math.round(y)+.5); c.lineTo(pad.l+cw, Math.round(y)+.5); c.stroke();
-    c.fillStyle = C.axis; c.textAlign = 'right';
+    c.fillStyle = K.axis; c.textAlign = 'right';
     c.fillText(v>=10000 ? (v/10000).toFixed(1)+'万' : Math.round(v), pad.l-8, y);
   }
   c.textAlign = 'left';
   if(hasRoi) for(let i=0;i<=steps;i++){
     const v = maxRoi/steps*i, y = yR(v);
-    c.fillStyle = '#a17a4e';
+    c.fillStyle = opt.dark ? '#ffbe73' : '#b97a2a';
     c.fillText(v.toFixed(v<10?1:0), pad.l+cw+7, y);
   }
 
@@ -1857,7 +2444,7 @@ function drawCombo(cv, labels, bars, rois, opt){
   if(hi >= 0){
     const x = pad.l + slot*hi + slot/2;
     c.save();
-    c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 1;
+    c.strokeStyle = opt.dark ? 'rgba(255,255,255,.34)' : 'rgba(20,40,70,.16)'; c.lineWidth = 1;
     c.setLineDash([3,3]);
     c.beginPath(); c.moveTo(x, pad.t); c.lineTo(x, pad.t+ch); c.stroke();
     c.restore();
@@ -1875,10 +2462,10 @@ function drawCombo(cv, labels, bars, rois, opt){
     const g = c.createLinearGradient(0, y, 0, pad.t+ch);
     const today = opt.todayIdx === i;
     const open = opt.openLast && i === bars.length-1;
-    if(over){ g.addColorStop(0, C.red); g.addColorStop(1, '#4a1414'); }
-    else if(open){ g.addColorStop(0, C.open1); g.addColorStop(1, C.open1b); }
-    else if(today){ g.addColorStop(0, C.today1); g.addColorStop(1, C.today1b); }
-    else { g.addColorStop(0, C.bar1); g.addColorStop(1, C.bar1b); }
+    if(over){ g.addColorStop(0, K.red); g.addColorStop(1, '#8f2c27'); }
+    else if(open){ g.addColorStop(0, K.open1); g.addColorStop(1, K.open1b); }
+    else if(today){ g.addColorStop(0, K.today1); g.addColorStop(1, K.today1b); }
+    else { g.addColorStop(0, K.bar1); g.addColorStop(1, K.bar1b); }
     c.fillStyle = g;
     const r = Math.min(4, bw/2, h);
     c.beginPath();
@@ -1886,24 +2473,24 @@ function drawCombo(cv, labels, bars, rois, opt){
     else c.rect(x,y,bw,h);
     c.fill();
     if(on){
-      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.5;
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5;
       c.beginPath();
       if(c.roundRect) c.roundRect(x-1, y-1, bw+2, h+2, [Math.min(5,r+1),Math.min(5,r+1),0,0]);
       else c.rect(x-1,y-1,bw+2,h+2);
       c.stroke();
     }
     c.globalAlpha = 1;
-    if((opt.showVal || on) && slot > 22 && v > 0){
-      c.fillStyle = on ? '#f5f5f7' : '#8d97a6';
+    if(!autoVal && (opt.showVal || on) && slot > 22 && v > 0){
+      c.fillStyle = opt.dark ? (on ? '#ffffff' : '#dbe4f0') : (on ? '#111827' : '#3c4a5e');
       c.textAlign = 'center'; c.textBaseline='bottom';
       c.font = (on?'600 ':'') + '10.5px -apple-system,PingFang SC,sans-serif';
-      c.fillText(v>=10000?(v/10000).toFixed(1)+'万':Math.round(v), x+bw/2, y-4);
+      c.fillText(valText(v), x+bw/2, y-4);
       c.textBaseline='middle';
     }
   });
 
   if(hasRoi){
-  c.strokeStyle = C.roi; c.lineWidth = 2.2; c.lineJoin='round'; c.lineCap='round';
+  c.strokeStyle = K.roi; c.lineWidth = 2.2; c.lineJoin='round'; c.lineCap='round';
   c.beginPath();
   let started = false;
   rois.forEach((v,i)=>{
@@ -1918,8 +2505,8 @@ function drawCombo(cv, labels, bars, rois, opt){
     const x = pad.l + slot*i + slot/2, y = yR(v);
     const on = hi === i;
     c.beginPath(); c.arc(x,y,on?5:3.2,0,Math.PI*2);
-    c.fillStyle=C.card; c.fill();
-    c.strokeStyle=C.roi; c.lineWidth=on?2.6:2; c.stroke();
+    c.fillStyle=K.card; c.fill();
+    c.strokeStyle=K.roi; c.lineWidth=on?2.6:2; c.stroke();
   });
   }
 
@@ -1927,10 +2514,10 @@ function drawCombo(cv, labels, bars, rois, opt){
     const y = opt.warnOnBar ? yB(opt.warn) : yR(opt.warn);
     if(y > pad.t-2 && y < pad.t+ch+2){
       c.save();
-      c.setLineDash([4,4]); c.strokeStyle=C.red; c.lineWidth=1.2;
+      c.setLineDash([4,4]); c.strokeStyle=K.red; c.lineWidth=1.2;
       c.beginPath(); c.moveTo(pad.l,y); c.lineTo(pad.l+cw,y); c.stroke();
       c.restore();
-      c.fillStyle=C.red; c.font='10.5px -apple-system,PingFang SC,sans-serif';
+      c.fillStyle=K.red; c.font='10.5px -apple-system,PingFang SC,sans-serif';
       c.textAlign='right'; c.textBaseline='bottom';
       // v3.6.1：这条虚线在不同页面含义不同 —— 看板首页是「账户警戒线」，
       // 单条计划趋势里是「计划目标 ROI」。标签让调用方传，别写死。
@@ -1938,14 +2525,58 @@ function drawCombo(cv, labels, bars, rois, opt){
     }
   }
 
-  c.fillStyle = C.axis; c.textAlign='center'; c.textBaseline='top';
+  // 自动柱值标签：统一画在柱顶（ROI 线 / 警戒线之上），hover 时不消失，只加粗高亮。
+  // 先白描边再填深色，压在网格线/ROI 线上也读得清。
+  if(autoVal){
+    bars.forEach((v,i)=>{
+      const txt = valLabels[i];
+      if(!txt || !(v > 0)) return;
+      const x = pad.l + slot*i + (slot-bw)/2;
+      const y = yB(v);
+      const on = hi === i;
+      c.save();
+      c.font = (on ? '700 ' : '600 ') + (valMode === 'v' ? valFs : 10.5) + 'px -apple-system,PingFang SC,sans-serif';
+      c.fillStyle = opt.dark ? (on ? '#ffffff' : '#e6edf7') : (on ? '#0f172a' : '#334155');
+      c.strokeStyle = opt.dark ? 'rgba(11,18,32,.92)' : 'rgba(255,255,255,.94)';
+      c.lineWidth = 3; c.lineJoin = 'round';
+      if(valMode === 'h'){
+        c.textAlign = 'center'; c.textBaseline = 'bottom';
+        c.strokeText(txt, x + bw/2, y - 4);
+        c.fillText(txt, x + bw/2, y - 4);
+      }else{
+        c.translate(x + bw/2, y - 5);
+        c.rotate(-Math.PI/2);
+        c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.strokeText(txt, 0, 0);
+        c.fillText(txt, 0, 0);
+      }
+      c.restore();
+    });
+  }
+
+  c.fillStyle = K.axis; c.textAlign='center'; c.textBaseline='top';
   c.font = '11px -apple-system,PingFang SC,sans-serif';
-  const every = opt.labelEvery || Math.ceil(n/8);
-  labels.forEach((s,i)=>{
-    if(i % every !== 0 && i !== n-1) return;
-    c.fillStyle = hi === i ? '#f5f5f7' : C.axis;
-    c.fillText(s, pad.l + slot*i + slot/2, pad.t+ch+8);
-  });
+  let every = opt.labelEvery || Math.ceil(n/8);
+  if(autoVal){
+    // 柱值竖排时柱子更挤：横轴刻度按「至少 34px 一档」抽稀，末尾刻度太近就替换前一个
+    every = Math.max(every, Math.ceil(34 / Math.max(1, slot)));
+    const shown = [];
+    for(let i=0;i<n;i+=every) shown.push(i);
+    if(shown.length && shown[shown.length-1] !== n-1){
+      if(shown.length > 1 && (n-1 - shown[shown.length-1]) * slot < 32) shown.pop();
+      shown.push(n-1);
+    }
+    shown.forEach(i=>{
+      c.fillStyle = hi === i ? K.txt : K.axis;
+      c.fillText(labels[i], pad.l + slot*i + slot/2, pad.t+ch+8);
+    });
+  }else{
+    labels.forEach((s,i)=>{
+      if(i % every !== 0 && i !== n-1) return;
+      c.fillStyle = hi === i ? K.txt : K.axis;
+      c.fillText(s, pad.l + slot*i + slot/2, pad.t+ch+8);
+    });
+  }
 }
 
 /* ---------- 图表交互：悬停 / 点按读数 ---------- */
@@ -2389,8 +3020,8 @@ function renderCharts(){
   document.getElementById('h-curve-sub').textContent =
     `${(S.data.range||{}).label || ''} · 点按柱子看明细`;
   document.getElementById('legend1').innerHTML =
-    `<span><i style="background:#0a84ff"></i>${isRoi ? (metric==='netroi'?'净成交ROI':'ROI') : (LABELS[metric]||'消耗')}</span>` +
-    (isRoi ? '' : '<span><i class="ln" style="background:#ff9f43"></i>净成交ROI</span>');
+    `<span><i style="background:#33bcc2"></i>${isRoi ? (metric==='netroi'?'净成交ROI':'ROI') : (LABELS[metric]||'消耗')}</span>` +
+    (isRoi ? '' : '<span><i class="ln" style="background:#f0a23c"></i>净成交ROI</span>');
 
   const cvH = document.getElementById('cv-hour');
   cvH.__hi = -1;
@@ -2725,9 +3356,25 @@ function openPlan(ad, adv, row, fromLive){
   if(c && c.html){
     e.bd.innerHTML = c.html;
     bindDrawerInner(ad, adv);
+    /* v3.8.1 修复「第二次打开抽屉后排序/素材/操作栏点了没反应」：
+       saveDrwScroll() 存的是 innerHTML，而 innerHTML 重解析不会带回 JS 绑的
+       onclick（paintMat 的排序/方向/预览/删除、bindMatOps 的暂停/预算/ROI/挂素材
+       都是运行时绑的）。缓存恢复后必须重绑，否则用户看到的是「死按钮」。
+       ① bindMatOps：重绑计划操作 + 「挂素材」按钮；② loadMat：命中 MAT_CACHE
+       时同步重画并重绑排序条/素材卡事件，没有缓存则重新拉取。 */
+    if(canAdjust()) bindMatOps(ad, adv);
+    // 「挂素材」面板展开时的真实 DOM 会被 innerHTML 存下来，但里面动态绑定的
+    // 按钮事件不会；恢复时先收起，用户点「挂素材」会重新生成并绑定。
+    const addBox = document.getElementById('matadd-' + ad);
+    if(addBox){
+      addBox.dataset.open = '0';
+      addBox.style.display = 'none';
+      addBox.innerHTML = '';
+    }
     e.bd.scrollTop = c.scrollTop || 0;
     if(c.trendOpen) toggleTrend(ad, true);
     if(c.ctOpen) toggleCt(ad, true);
+    loadMat(adv, ad);
   } else {
     // v3.7.4 修正：原来写成 `!!(p && p.is_live) || !!(p && p.scene)`，
     // 但 plans 里**根本没有 is_live 字段**、p.scene 恒有值 → 商品计划也被判成
@@ -2832,6 +3479,8 @@ function closeDrawer(){
   if(DRW.ctTimer){ clearInterval(DRW.ctTimer); DRW.ctTimer = null; }
   // v3.7.9：任务详情浮层跟着关，避免残留在抽屉上面
   if(typeof closeTask === 'function') closeTask();
+  // v3.8：图表读数浮层现在压过抽屉（z-index 860），关抽屉时一并收起，避免留在页面上
+  if(typeof hideTip === 'function') hideTip();
   DRW.on = false;
   DRW.ad = null;
 }
@@ -2945,11 +3594,11 @@ function trendBlockHTML(ad){
       </div>
       <div class="trd-wrap"><canvas></canvas></div>
       <div class="trd-leg">
-        <span><i style="background:#0a84ff"></i>消耗</span>
-        <span><i class="ln" style="background:#ff9f43"></i>净ROI</span>
-        <span><i class="dash" style="color:#ff5d5d"></i>目标</span>
-        <span><i style="background:#ff5d5d"></i>超预算</span>
-        <span class="trd-live"><i style="background:linear-gradient(180deg,#8b6cff,#2b2258)"></i>今天（进行中）</span>
+        <span><i style="background:#33bcc2"></i>消耗</span>
+        <span><i class="ln" style="background:#f0a23c"></i>净ROI</span>
+        <span><i class="dash" style="color:#e0524c"></i>目标</span>
+        <span><i style="background:#e0524c"></i>超预算</span>
+        <span class="trd-live"><i style="background:linear-gradient(180deg,#5b8def,#9fbcf5)"></i>今天（进行中）</span>
       </div>
       <div class="trd-note"></div>
     </div>
@@ -3485,7 +4134,13 @@ function paintHourly(cv, sum, note, j, ad){
     return x.net_gmv / x.cost;
   });
   drawCombo(cv, slots.map(x => String(x.h).padStart(2, '0') + ':00'), bars, rois, {
-    top: 22, labelEvery: 3, showVal: false, openLast: false,
+    top: 22, labelEvery: 3, showVal: 'auto', openLast: false,
+    // v3.8.1：分时柱金额与 tooltip 的 money() 同口径，到元显示完整金额（含千分位）。
+    // 不再把六位数以上压成「万」：无标记的近似会让 123,456 看似 12.3万；能放完整数字
+    // 就不做压缩（长数字由上面的 auto 竖排 / 缩字 / 留顶距逻辑防重叠，不改数据）。
+    // 0 / 空槽不标；hover/点按仍走 tip 看消耗/净成交/ROI/净单全部指标。
+    valFmt: v => '¥' + money(v),
+    dark: true,
     tip: i => {
       const x = slots[i] || {};
       if(x._empty) return `<div class="t-h">${String(i).padStart(2, '0')}:00</div><div class="row"><span class="k">这一小时</span><b>无消耗</b></div>`;
@@ -3565,6 +4220,7 @@ function paintTrend(cv, sum, note, j, days, ad){
     top: 22,
     todayIdx: todayIdx,        // v3.7.3：今天那根用紫色，别跟历史柱子混
     openLast: false,
+    dark: true,
     tip: i => {
       const x = ds[i] || {};
       const nr = Number(x.net_roi || 0);
@@ -3574,7 +4230,7 @@ function paintTrend(cv, sum, note, j, days, ad){
       const asOf = isToday && j.as_of
         ? `<div class="row"><span class="k">数据截至</span><b>${new Date(j.as_of * 1000).toTimeString().slice(0, 5)}（进行中，还会涨）</b></div>`
         : '';
-      return `<div class="t-h">${String(x.d || '')}${isToday ? ' <span style="color:#8b6cff">进行中</span>' : ''}</div>
+      return `<div class="t-h">${String(x.d || '')}${isToday ? ' <span style="color:#2f6ad9">进行中</span>' : ''}</div>
         <div class="row"><span class="k">消耗</span><b>${money(x.cost || 0)} 元${over ? ' <span style="color:var(--red)">超预算</span>' : ''}</b></div>
         <div class="row"><span class="k">净成交金额</span><b>${money(x.net_gmv || 0)} 元</b></div>
         <div class="row"><span class="k">净成交 ROI</span><b>${Number(x.cost || 0) > 0 ? fmt(nr, 2) : '—'}</b></div>
@@ -4811,7 +5467,7 @@ function renderRooms(){
   let h = '';
   const errs = D.errors || [];
   if(errs.length){
-    h += `<div class="empty" style="color:var(--warn,#c8a13a)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}${errs.length>2?' …':''}</div>`;
+    h += `<div class="empty" style="color:var(--warn,#a86400)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}${errs.length>2?' …':''}</div>`;
   }
   h += '<div class="rgrid">';
   rows.forEach(r=>{
@@ -5190,7 +5846,7 @@ function renderScreen(){
   const nd = !!(isCF && prods.length && prods[0].no_detail);
   let ph = '';
   if(prods.length){
-    ph = `<div class="sc-scroll"><table class="sc-tbl"><thead><tr>
+    ph = `<div class="sc-scroll"><table class="sc-tbl prod"><thead><tr>
       <th>商品</th><th>状态</th><th>价格</th><th>GPM</th><th>点击-成交率</th>
       <th>讲解</th><th>库存</th><th>消耗</th><th>成交</th><th>成单</th><th>ROI</th></tr></thead><tbody>`;
     const EX = {BEINGEXPLAIN:'讲解中', HASEXPLAIN:'已讲解', UNEXPLAIN:'未讲解'};
@@ -5230,7 +5886,7 @@ function renderScreen(){
   if(hh.length){
     h += `<div class="sc-card"><div class="sc-hd"><h3>分时消耗 / 成交</h3>
       <span class="sc-note">小时级 · ${isCF ? '乘方口径' : '全域直播间维度'}</span></div>
-      <div class="sc-bd"><div class="sc-scroll"><table class="sc-tbl"><thead><tr>
+      <div class="sc-bd"><div class="sc-scroll"><table class="sc-tbl hour"><thead><tr>
         <th>时间</th><th>消耗</th><th>成交</th><th>ROI</th></tr></thead><tbody>`;
     const mxC = Math.max(...hh.map(x=>Number(x.stat_cost)||0), 1);
     hh.forEach(x=>{
@@ -6588,7 +7244,7 @@ function renderLive(){
   const errs = D.errors || [];
   let h = '';
   if(errs.length){
-    h += `<div class="empty" style="color:var(--warn,#c8a13a)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}${errs.length>2?' …':''}</div>`;
+    h += `<div class="empty" style="color:var(--warn,#a86400)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}${errs.length>2?' …':''}</div>`;
   }
   // v3.7.10：用户反馈直播计划列维度太少。补「成交金额」「净成交订单数」，
   // 「净成交」改名「净成交金额」；共 11 列，手机上靠 .tbl-wrap 横向滑动。
@@ -6824,7 +7480,7 @@ function renderProd(){
   const errs = D.errors || [];
   let h = '';
   if(errs.length){
-    h += `<div class="empty" style="color:var(--warn,#c8a13a)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}</div>`;
+    h += `<div class="empty" style="color:var(--warn,#a86400)">${errs.length} 处取数提示：${esc(errs.slice(0,2).join('；'))}</div>`;
   }
   h += '<div class="tbl-wrap"><table><thead><tr>'
      + '<th>商品 ID</th><th>账户</th><th>消耗</th><th>消耗占比</th><th>净成交</th>'
@@ -6858,7 +7514,8 @@ function renderProd(){
    - 直播开关（viewer.view.live=false）时：第三页隐藏，整体看板不算直播
    ══════════════════════════════════════════════════════════════════ */
 let OV_TAB = 'all';      // 整体看板口径：all=全部 / product=推商品 / live=推直播间
-let OV_METRIC = 'cost';  // 图表指标：点卡片或指标格切换（v3.5.2 补交互）
+let OV_SCOPE = 'all';    // 顶部三卡范围：all=账户整体 / cf=乘方计划 / uni=全域投放（独立持久）
+let OV_METRIC = 'cost';  // 图表指标：消耗 / 净成交ROI / 净成交金额 / 净成交订单数 / 结算率
 
 let S_PAGE = (function(){
   const q = (new URLSearchParams(location.search).get('page') || '').toLowerCase();
@@ -6885,8 +7542,12 @@ function setPage(p){
 
 /* ═══ 整体看板（v3.5.2）═══
    三张消耗卡片 + 口径切换 + 指标格 + 趋势图，全部可交互：
-   点卡片（账户整体/乘方/全域）或点指标格，趋势图跟着切换口径。
-   环比来自后端 data.prev（上一等长周期，推商品口径，直播无归档不参与）。 */
+   - 顶部三卡只切范围 OV_SCOPE（账户整体 / 乘方计划 / 全域投放），不改指标；
+   - 深色指标格只切指标 OV_METRIC（消耗 / 净成交ROI / 净成交金额 / 订单数 / 结算率），不改范围；
+   - 两者独立且持久：切账户 / OV_TAB 不重置、不串数；范围选中时指标格、趋势图标题与
+     数据全部按同一范围取（账户 sc.cf/uni + 直播 rows 按 scene 归集；无数据显示 —）。
+   环比来自后端 data.prev（上一等长周期，推商品口径，直播无归档不参与）；
+   渠道上期只有消耗口径（prev.cf_cost / uni_cost），其他渠道指标无上期 → 不显示环比。 */
 function ovData(){
   const D = S.data || {};
   const tot = D.total || {};
@@ -6903,10 +7564,27 @@ function ovData(){
   const accs = (D.accounts || []).filter(a =>
     advSel === 'all' || String(a.adv) === advSel);
   let P = {cost:0, net:0, orders:0, gmv:0, uni:0, cf:0};
+  // 渠道汇总（乘方 / 全域）：账号 sc.cf / sc.uni 已由后端 _sum_cells 算好；
+  // 直播渠道取 rows 顶层同口径字段（按 scene 归集）。
+  const newCh = () => ({cost:0, net:0, orders:0, gmv:0,
+                        has:false, hasNet:false, hasOrders:false, hasGmv:false});
+  const chP = {cf:newCh(), uni:newCh()};
+  const chL = {cf:newCh(), uni:newCh()};
+  const takeCh = (dst, src) => {
+    if(!src || typeof src !== 'object') return;
+    if(!('cost' in src) && !('net_gmv' in src) && !('net_orders' in src) && !('gmv' in src)) return;
+    dst.has = true;
+    dst.cost += Number(src.cost) || 0;
+    if(src.net_gmv !== undefined && src.net_gmv !== null){ dst.net += Number(src.net_gmv) || 0; dst.hasNet = true; }
+    if(src.net_orders !== undefined && src.net_orders !== null){ dst.orders += Number(src.net_orders) || 0; dst.hasOrders = true; }
+    if(src.gmv !== undefined && src.gmv !== null){ dst.gmv += Number(src.gmv) || 0; dst.hasGmv = true; }
+  };
   accs.forEach(a=>{
     const sc = a.sc || {}, u = sc.uni || {}, c = sc.cf || {};
     P.uni += Number(u.cost) || 0;
     P.cf  += Number(c.cost) || 0;
+    takeCh(chP.cf, sc.cf);
+    takeCh(chP.uni, sc.uni);
     if(sceneSel === 'uni'){
       P.cost += Number(u.cost)||0; P.net += Number(u.net_gmv)||0;
       P.orders += Number(u.net_orders)||0; P.gmv += Number(u.gmv)||0;
@@ -6928,6 +7606,7 @@ function ovData(){
       lCost += c; lNet += Number(r.net_gmv)||0;
       lOrders += Number(r.net_orders)||0; lGmv += Number(r.gmv)||0;
       if(r.scene === 'cf'){ lCf += c; } else { lUni += c; }
+      takeCh(r.scene === 'cf' ? chL.cf : chL.uni, r);
       Object.keys(r.days || {}).forEach(d=>{
         const dd = liveDays[d] || (liveDays[d] = {cost:0, net:0});
         dd.cost += Number((r.days[d]||{}).cost) || 0;
@@ -6939,10 +7618,24 @@ function ovData(){
     : (OV_TAB === 'live') ? {cost:lCost, net:lNet, orders:lOrders, gmv:lGmv, uni:lUni, cf:lCf}
     : {cost:P.cost+lCost, net:P.net+lNet, orders:P.orders+lOrders, gmv:P.gmv+lGmv,
        uni:P.uni+lUni, cf:P.cf+lCf};
+  const mergeCh = (a, b) => {
+    const o = newCh();
+    o.cost = a.cost + b.cost; o.net = a.net + b.net;
+    o.orders = a.orders + b.orders; o.gmv = a.gmv + b.gmv;
+    o.has = a.has || b.has; o.hasNet = a.hasNet || b.hasNet;
+    o.hasOrders = a.hasOrders || b.hasOrders; o.hasGmv = a.hasGmv || b.hasGmv;
+    return o;
+  };
+  const channels = {
+    cf: OV_TAB === 'product' ? chP.cf : OV_TAB === 'live' ? chL.cf : mergeCh(chP.cf, chL.cf),
+    uni: OV_TAB === 'product' ? chP.uni : OV_TAB === 'live' ? chL.uni : mergeCh(chP.uni, chL.uni),
+  };
 
   // ── 日序列（图）：同样按 账户 × 场景 × 口径 取 ──
   const day = {};
-  const slot = d => day[d] || (day[d] = {cost:0,net:0,gmv:0,orders:0,cf_cost:0,cf_net:0,uni_cost:0,uni_net:0});
+  const slot = d => day[d] || (day[d] = {cost:0,net:0,gmv:0,orders:0,
+    cf_cost:0,cf_net:0,cf_gmv:0,cf_orders:0,
+    uni_cost:0,uni_net:0,uni_gmv:0,uni_orders:0});
   const labelOf = {};
   const pushRow = x=>{
     labelOf[x.date] = x.label || String(x.date).slice(5);
@@ -6950,22 +7643,25 @@ function ovData(){
     s.cost += Number(x.cost)||0; s.net += Number(x.net_gmv)||0;
     s.gmv += Number(x.gmv)||0;   s.orders += Number(x.net_orders)||0;
   };
-  const pushSc = (arr, ck, nk)=> (arr||[]).forEach(x=>{
+  const pushSc = (arr, ck)=> (arr||[]).forEach(x=>{
     const s = slot(x.date);
-    s[ck] += Number(x.cost)||0; s[nk] += Number(x.net_gmv)||0;
+    s[ck+'_cost'] += Number(x.cost)||0;
+    s[ck+'_net']  += Number(x.net_gmv)||0;
+    s[ck+'_gmv']  += Number(x.gmv)||0;
+    s[ck+'_orders'] += Number(x.net_orders)||0;
   });
   if(OV_TAB !== 'live'){
     if(advSel === 'all'){
       if(sceneSel === 'all'){
         (D.daily||[]).forEach(pushRow);
-        pushSc((D.daily_sc||{}).uni, 'uni_cost', 'uni_net');
-        pushSc((D.daily_sc||{}).cf, 'cf_cost', 'cf_net');
+        pushSc((D.daily_sc||{}).uni, 'uni');
+        pushSc((D.daily_sc||{}).cf, 'cf');
       }else if(sceneSel === 'uni'){
         ((D.daily_sc||{}).uni||[]).forEach(pushRow);
-        pushSc((D.daily_sc||{}).uni, 'uni_cost', 'uni_net');
+        pushSc((D.daily_sc||{}).uni, 'uni');
       }else{
         ((D.daily_sc||{}).cf||[]).forEach(pushRow);
-        pushSc((D.daily_sc||{}).cf, 'cf_cost', 'cf_net');
+        pushSc((D.daily_sc||{}).cf, 'cf');
       }
     }else{
       const mSc = ((D.day_by_adv_sc||{})[advSel]) || {};
@@ -6983,6 +7679,8 @@ function ovData(){
           const s = slot(d);
           s[kk+'_cost'] += Number(x.cost)||0;
           s[kk+'_net']  += Number(x.net_gmv)||0;
+          s[kk+'_gmv']  += Number(x.gmv)||0;
+          s[kk+'_orders'] += Number(x.net_orders)||0;
         });
       });
     }
@@ -6996,8 +7694,13 @@ function ovData(){
       Object.keys(r.days||{}).forEach(d=>{
         const dd = r.days[d]||{};
         const s = slot(d);
-        if(r.scene === 'cf'){ s.cf_cost += Number(dd.cost)||0; s.cf_net += Number(dd.net_gmv)||0; }
-        else { s.uni_cost += Number(dd.cost)||0; s.uni_net += Number(dd.net_gmv)||0; }
+        const ck = r.scene === 'cf' ? 'cf' : 'uni';
+        s[ck+'_cost'] += Number(dd.cost)||0;
+        s[ck+'_net']  += Number(dd.net_gmv)||0;
+        s[ck+'_gmv']  += Number(dd.gmv)||0;
+        // 直播日报目前只有 cost/gmv/net_gmv（无 net_orders）；有才累计，不补虚假 0。
+        if(dd.net_orders !== undefined && dd.net_orders !== null)
+          s[ck+'_orders'] += Number(dd.net_orders)||0;
       });
     });
     if(OV_TAB === 'live'){
@@ -7010,7 +7713,7 @@ function ovData(){
   }
   const dates = Object.keys(day).sort();
   return {
-    scoped, day, dates, prev: D.prev || null, allowLive, advSel, sceneSel,
+    scoped, channels, day, dates, prev: D.prev || null, allowLive, advSel, sceneSel,
     labels: dates.map(d => labelOf[d] || d.slice(5)),
   };
 }
@@ -7022,19 +7725,31 @@ function pct(cur, prev){
   return `<span class="cmp ${cls}">相比上周期 ${v>0?'+':''}${v.toFixed(2)}%</span>`;
 }
 
-/* 指标 → 图表序列（点谁画谁） */
-function ovSeriesFor(O, met){
+/* 范围 × 指标 → 图表序列（顶部卡只切范围，深色格只切指标；标题按同一范围前缀） */
+function ovSeriesFor(O, scope, met){
   const S_ = O.dates.map(d => O.day[d]);
   const R = (a, b) => a > 0 ? b / a : 0;
-  switch(met){
-    case 'cf':   return {bars:S_.map(s=>s.cf_cost), rois:S_.map(s=>R(s.cf_cost, s.cf_net)), title:'乘方计划消耗 + 净成交ROI'};
-    case 'uni':  return {bars:S_.map(s=>s.uni_cost), rois:S_.map(s=>R(s.uni_cost, s.uni_net)), title:'全域投放消耗 + 净成交ROI'};
-    case 'roi':  return {bars:S_.map(s=>R(s.cost, s.net)), rois:[], noRoi:true, title:'净成交ROI'};
-    case 'net':  return {bars:S_.map(s=>s.net), rois:[], noRoi:true, title:'净成交金额（元）'};
-    case 'orders':return {bars:S_.map(s=>s.orders), rois:[], noRoi:true, title:'净成交订单数'};
-    case 'settle':return {bars:S_.map(s=>+(R(s.gmv, s.net)*100).toFixed(2)), rois:[], noRoi:true, title:'净成交金额结算率（%）'};
-    default:     return {bars:S_.map(s=>s.cost), rois:S_.map(s=>R(s.cost, s.net)), title:'整体消耗 + 净成交ROI'};
-  }
+  const sc = (scope === 'cf' || scope === 'uni') ? scope : 'all';
+  const k = sc === 'all' ? '' : sc + '_';
+  const V = (s, f) => Number(s[k + f]) || 0;
+  const scopeName = sc === 'cf' ? '乘方计划' : sc === 'uni' ? '全域投放' : '整体';
+  if(met === 'cost') return {
+    bars:S_.map(s=>V(s,'cost')), rois:S_.map(s=>R(V(s,'cost'), V(s,'net'))),
+    title:scopeName + '消耗 + 净成交ROI'};
+  if(met === 'roi') return {
+    bars:S_.map(s=>R(V(s,'cost'), V(s,'net'))), rois:[], noRoi:true,
+    title:scopeName + '净成交ROI'};
+  if(met === 'net') return {
+    bars:S_.map(s=>V(s,'net')), rois:[], noRoi:true,
+    title:scopeName + '净成交金额（元）'};
+  if(met === 'orders') return {
+    bars:S_.map(s=>V(s,'orders')), rois:[], noRoi:true,
+    title:scopeName + '净成交订单数'};
+  if(met === 'settle') return {
+    bars:S_.map(s=>+(R(V(s,'gmv'), V(s,'net'))*100).toFixed(2)), rois:[], noRoi:true,
+    title:scopeName + '净成交金额结算率（%）'};
+  return {bars:S_.map(s=>V(s,'cost')), rois:S_.map(s=>R(V(s,'cost'), V(s,'net'))),
+          title:scopeName + '消耗 + 净成交ROI'};
 }
 
 function renderOverview(){
@@ -7042,6 +7757,7 @@ function renderOverview(){
   if(!grid) return;
   const O = ovData();
   const s = O.scoped, prev = O.prev;
+  const scope = (OV_SCOPE === 'cf' || OV_SCOPE === 'uni') ? OV_SCOPE : 'all';
   // 环比基数：选了账户用该户上期（prev.by_adv），否则总量（v3.5.2 用户要求补分账户环比）
   const prevB = prev ? (O.advSel === 'all' ? prev : ((prev.by_adv || {})[O.advSel] || null)) : null;
   const canCmp = (OV_TAB !== 'live') && !!prevB;
@@ -7057,20 +7773,20 @@ function renderOverview(){
     const step = w / (vals.length - 1);
     const pts = vals.map((v, i) =>
       `${(i*step).toFixed(1)},${(h-3-((v-min)/range)*(h-6)).toFixed(1)}`).join(' ');
-    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="#0a84ff" stroke-width="1.6"/></svg>`;
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="#33bcc2" stroke-width="1.6"/></svg>`;
   };
-  const card = (met, lab, val, cmp, sparkVals) => `
-    <div class="ovcard click${OV_METRIC===met?' sel':''}" data-m="${met}" title="点击看趋势">
+  const card = (sc, lab, val, cmp, sparkVals) => `
+    <div class="ovcard click${scope===sc?' sel':''}" data-s="${sc}" title="点击看趋势">
       <div class="lab">${lab}</div>
       <div class="val">${money(val)}</div>
       <div class="foot"><span>${cmp || ''}</span>${spark(sparkVals)}</div>
     </div>`;
   const cmpOn = (v, pv) => canCmp ? pct(v, pv) : '';
-  const serC = ovSeriesFor(O, 'cost');
-  const serF = ovSeriesFor(O, 'cf');
-  const serU = ovSeriesFor(O, 'uni');
+  const serC = ovSeriesFor(O, 'all', 'cost');
+  const serF = ovSeriesFor(O, 'cf', 'cost');
+  const serU = ovSeriesFor(O, 'uni', 'cost');
   grid.innerHTML =
-      card('cost', '账户整体消耗（元）', s.cost, cmpOn(s.cost, costPrev), serC.bars)
+      card('all', '账户整体消耗（元）', s.cost, cmpOn(s.cost, costPrev), serC.bars)
     + card('cf', '乘方计划消耗（元）', s.cf, cmpOn(s.cf, prevB && prevB.cf_cost), serF.bars)
     + card('uni', '全域投放消耗（元）', s.uni, cmpOn(s.uni, prevB && prevB.uni_cost), serU.bars);
 
@@ -7086,8 +7802,6 @@ function renderOverview(){
   // 指标格：可点击 → 图切到对应指标
   const mg = document.getElementById('ovmetrics');
   if(mg){
-    const roi = s.cost > 0 ? s.net / s.cost : 0;
-    const settle = s.gmv > 0 ? s.net / s.gmv : 0;
     const m = (met, lab, val, cmp) => `
       <div class="ovm click${OV_METRIC===met?' sel':''}" data-m="${met}" title="点击看趋势">
         <div class="lab">${lab}</div>
@@ -7095,17 +7809,46 @@ function renderOverview(){
         <div class="sub">${cmp || ''}</div>
       </div>`;
     const cmpAll = (v, pv) => canCmp ? pct(v, pv) : '';
-    mg.innerHTML =
-        m('cost', '整体消耗（元）', money(s.cost), cmpOn(s.cost, costPrev))
-      + m('roi', '净成交ROI', roi ? roi.toFixed(2) : '—',
-          (canCmp && prevB.cost) ? pct(roi, prevB.net_roi) : '')
-      + m('net', '净成交金额（元）', money(s.net), cmpAll(s.net, prevB && prevB.net_gmv))
-      + m('orders', '净成交订单数', s.orders || '—', cmpAll(s.orders, prevB && prevB.net_orders))
-      + m('settle', '净成交金额结算率', s.gmv > 0 ? (settle*100).toFixed(2) + '%' : '—', '');
+    if(scope !== 'all'){
+      // 顶卡选中的范围决定指标块取数：账户 sc.cf/uni + 直播 rows 按 scene 归集，不双计。
+      // 上期只有渠道消耗（prev.cf_cost / prev.uni_cost），其他指标无渠道上期 → 不显示环比。
+      const c = O.channels[scope] || {cost:0, net:0, orders:0, gmv:0,
+                                      has:false, hasNet:false, hasOrders:false, hasGmv:false};
+      const cLabel = scope === 'cf' ? '乘方计划' : '全域投放';
+      const cRoi = (c.hasNet && c.cost > 0) ? c.net / c.cost : 0;
+      const cSettle = (c.hasNet && c.hasGmv && c.gmv > 0) ? c.net / c.gmv : 0;
+      const cCostPrev = prevB && (scope === 'cf' ? prevB.cf_cost : prevB.uni_cost);
+      mg.innerHTML =
+          m('cost', cLabel + '消耗（元）', c.has ? money(c.cost) : '—',
+            c.has ? cmpOn(c.cost, cCostPrev) : '')
+        + m('roi', cLabel + '净成交ROI', (c.hasNet && cRoi) ? cRoi.toFixed(2) : '—', '')
+        + m('net', cLabel + '净成交金额（元）', c.hasNet ? money(c.net) : '—', '')
+        + m('orders', cLabel + '净成交订单数', (c.hasOrders && c.orders) ? c.orders : '—', '')
+        + m('settle', cLabel + '净成交金额结算率',
+            (c.hasNet && c.hasGmv && c.gmv > 0) ? (cSettle*100).toFixed(2) + '%' : '—', '');
+    }else{
+      const roi = s.cost > 0 ? s.net / s.cost : 0;
+      const settle = s.gmv > 0 ? s.net / s.gmv : 0;
+      mg.innerHTML =
+          m('cost', '整体消耗（元）', money(s.cost), cmpOn(s.cost, costPrev))
+        + m('roi', '净成交ROI', roi ? roi.toFixed(2) : '—',
+            (canCmp && prevB.cost) ? pct(roi, prevB.net_roi) : '')
+        + m('net', '净成交金额（元）', money(s.net), cmpAll(s.net, prevB && prevB.net_gmv))
+        + m('orders', '净成交订单数', s.orders || '—', cmpAll(s.orders, prevB && prevB.net_orders))
+        + m('settle', '净成交金额结算率', s.gmv > 0 ? (settle*100).toFixed(2) + '%' : '—', '');
+    }
   }
 
-  // 点卡片/指标 → 切图
-  document.querySelectorAll('#ovgrid .ovcard.click, #ovmetrics .ovm.click').forEach(el=>{
+  // 顶部卡只切范围，不改指标；指标格只切指标，不改范围（两者独立持久）。
+  document.querySelectorAll('#ovgrid .ovcard.click').forEach(el=>{
+    el.onclick = ()=>{
+      const sc = el.dataset.s;
+      if(sc !== 'all' && sc !== 'cf' && sc !== 'uni') return;
+      OV_SCOPE = sc;
+      renderOverview();
+    };
+  });
+  document.querySelectorAll('#ovmetrics .ovm.click').forEach(el=>{
     el.onclick = ()=>{
       const m = el.dataset.m;
       if(!m) return;
@@ -7115,10 +7858,31 @@ function renderOverview(){
   });
 
   // 趋势图
-  const ser = ovSeriesFor(O, OV_METRIC);
+  const ser = ovSeriesFor(O, scope, OV_METRIC);
   const cv = document.getElementById('cv-ov');
   if(cv && O.labels.length){
-    drawCombo(cv, O.labels, ser.bars, ser.rois || [], {noRoi:!!ser.noRoi, top:16});
+    // v3.8.4（用户实测「鼠标放上去没悬浮窗」）：主概览图此前只 drawCombo、从未 bindChart，
+    // 所以 pointermove / pointerdown 全无反应；这里补齐深色配色、每日全指标 tip 与事件绑定。
+    // bindChart 内部有 cv.__bound 幂等保护，切换范围/指标重绘不会重复挂监听。
+    drawCombo(cv, O.labels, ser.bars, ser.rois || [], {
+      noRoi: !!ser.noRoi, top: 16, dark: true,
+      tip: i => {
+        const d = O.dates[i] || '';
+        const x = O.day[d] || {};
+        const k = scope === 'all' ? '' : scope + '_';
+        const val = f => Number(x[k + f]) || 0;
+        const cost = val('cost'), net = val('net'), gmv = val('gmv'), orders = val('orders');
+        const roi = cost > 0 ? net / cost : 0;
+        const settle = gmv > 0 ? net / gmv * 100 : 0;
+        return `<div class="t-h">${esc(d)}</div>`
+          + `<div class="row"><span class="k">消耗</span><b>${money(cost)} 元</b></div>`
+          + `<div class="row"><span class="k">净成交金额</span><b>${money(net)} 元</b></div>`
+          + `<div class="row"><span class="k">净成交 ROI</span><b>${cost > 0 ? fmt(roi, 2) : '—'}</b></div>`
+          + `<div class="row"><span class="k">净成交订单数</span><b>${orders || '—'}</b></div>`
+          + `<div class="row"><span class="k">净成交金额结算率</span><b>${gmv > 0 ? settle.toFixed(2) + '%' : '—'}</b></div>`;
+      }
+    });
+    bindChart(cv);
   }
   const hint = document.getElementById('ov-trend-hint');
   if(hint) hint.textContent =
@@ -7379,7 +8143,7 @@ function render(){
     bar.style.display = 'none';
     bar.title = '';
   }
-  dot && (dot.style.background = errs.length ? '#ff9f43' : '#34d27b');
+  dot && (dot.style.background = errs.length ? '#f0a23c' : '#1f9d62');
 }
 
 document.querySelectorAll('#seg button[data-v]').forEach(b=>{
@@ -7409,6 +8173,8 @@ document.querySelectorAll('#seg button[data-v]').forEach(b=>{
     // 只在点了菜单项后才切会让人以为没反应
     if(S.view !== 'top'){
       S.view = 'top';
+      // 从预警/素材审核切回时，也要摘掉旧页签的 .on，避免同时亮两个按钮
+      seg.querySelectorAll('button[data-v]').forEach(x=>x.classList.toggle('on', x.dataset.v==='top'));
       const kwWrap = document.getElementById('pkw-wrap');
       if(kwWrap) kwWrap.style.display = '';
       applyView();
@@ -7798,11 +8564,17 @@ document.addEventListener('click', (e)=>{
   /* 必须用捕获阶段：renderTabs 里每个 tab 的 onclick 会 render() 重建 #tabs 内容，
      等冒泡到 #tabs 时旧节点已脱离 DOM，closest('#sidebar') 会返回 null */
   tabs.addEventListener('click', e => {
-    if(window.innerWidth > 900) return;
+    const wide = window.innerWidth > 900;
     const b = e.target.closest('.tab');
     const open = sb.classList.contains('acc-open');
     if(!b){ sb.classList.toggle('acc-open'); return; }   // 点空白/箭头：开合
-    if(!open){ sb.classList.add('acc-open'); return; }    // 收起态点当前账户：先展开列表
+    if(!open){
+      sb.classList.add('acc-open');
+      // v3.8：桌面顶栏的账户是胶囊+下拉列表 —— 第一次点只展开，别把「点开列表」当成选账户；
+      // 窄屏保持原行为（点当前账户即选中并展开浮层）
+      if(wide) e.stopPropagation();
+      return;
+    }
     close();                                             // 展开态点某项：收起（选中由 renderTabs 处理）
   }, true);
   document.addEventListener('click', e => {

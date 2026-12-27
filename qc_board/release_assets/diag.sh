@@ -43,10 +43,24 @@ if ! mkdir -p "$OUT_DIR" 2>/dev/null || [ ! -w "$OUT_DIR" ]; then
   exit 1
 fi
 
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# 安全前置检查：没有可用的全量脱敏能力，就不收集/打包任何诊断数据。
+if ! have python3; then
+  echo "✗ 未找到 python3，无法执行全量脱敏；已中止，未生成诊断包。" >&2
+  echo "  请先安装 python3 后重试（不要外发未脱敏的诊断信息）。" >&2
+  exit 1
+fi
+if [ ! -f "$SELF_DIR/sanitize.py" ]; then
+  echo "✗ 未找到全量脱敏脚本：$SELF_DIR/sanitize.py（应与 diag.sh 同目录）" >&2
+  echo "  已中止，未生成诊断包。请重新解压完整安装包后再运行；不要外发未脱敏的诊断信息。" >&2
+  exit 1
+fi
+
 TS="$(date +%Y%m%d-%H%M%S)"
 TMP="$(mktemp -d /tmp/qc-diag.XXXXXX)" || { echo "✗ mktemp 失败" >&2; exit 1; }
-trap 'rm -rf "$TMP"' EXIT
-SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+PKG_TMP=""
+trap 'rm -rf "$TMP"; [ -z "$PKG_TMP" ] || rm -f "$PKG_TMP"' EXIT
 
 # ── README.txt ──────────────────────────────────────────────────────────
 HOSTNAME_SHOW="$(hostname 2>/dev/null || echo unknown)"
@@ -77,6 +91,7 @@ HOSTNAME_SHOW="$(hostname 2>/dev/null || echo unknown)"
   · 公网 IPv4 只保留前两段；域名只保留官方接口域名（oceanengine/feishu/douyin 等），
     其余 → <域名>；主机名 → <主机名>。
   · 外发前仍建议自己扫一眼 logs.txt，确认没有业务方额外的敏感信息。
+  · 若 sanitize.py 缺失、全量脱敏失败或未完整通过，脚本会直接报错退出，不会生成诊断包。
 
 怎么给 AI 用
   把这个压缩包发给技术支持，或直接上传给 DSH 助手，并附下面这段提示词：
@@ -368,47 +383,76 @@ fi
 } > "$TMP/health.txt"
 
 # ── 全量脱敏（v3.7.15：别名/公司名/手机号/邮箱/ID/IP/域名/主机名/密钥）────────
-if have python3 && [ -f "$SELF_DIR/sanitize.py" ]; then
-  python3 "$SELF_DIR/sanitize.py" "$TMP" --app "$APP" --hostname "$(hostname 2>/dev/null || true)" \
-    || echo "⚠ 全量脱敏脚本执行失败，请勿外发"
-else
-  echo "⚠ 未找到 sanitize.py（应与 diag.sh 同目录），只做基础脱敏；建议重新解压安装包再跑"
-  scrub_text() {
-    local f="$1"
-    [ -f "$f" ] || return 0
-    sed -E \
-      -e 's/cli_[A-Za-z0-9]{6,}/cli_***/g' \
-      -e 's/ou_[A-Za-z0-9]{6,}/ou_***/g' \
-      -e 's/(1[3-9][0-9])[0-9]{8}/\1********/g' \
-      -e 's/("(app_secret|secret|access_token|refresh_token|password|token)"[[:space:]]*:[[:space:]]*")[^"]*(")/\1***\3/g' \
-      "$f" > "$f.scrub" && mv "$f.scrub" "$f" || rm -f "$f.scrub"
-  }
-  for f in "$TMP"/*.txt; do
-    scrub_text "$f"
-  done
+# 安全边界：全量脱敏失败、未完整通过或无法确认完成时一律中止，
+# 不打包、不生成任何可外发包（不再退回不完整的基础脱敏）。
+SAN_OUT="$TMP/.sanitize.out"
+SAN_ERR="$TMP/.sanitize.err"
+python3 "$SELF_DIR/sanitize.py" "$TMP" --app "$APP" \
+  --hostname "$(hostname 2>/dev/null || true)" >"$SAN_OUT" 2>"$SAN_ERR"
+SAN_RC=$?
+if [ "$SAN_RC" -ne 0 ]; then
+  echo "--- sanitize.py 输出（失败，仅供参考）---" >&2
+  if [ -s "$SAN_OUT" ]; then cat "$SAN_OUT" >&2; fi
+  if [ -s "$SAN_ERR" ]; then cat "$SAN_ERR" >&2; fi
+  echo "✗ 全量脱敏失败（退出码 ${SAN_RC}），已中止；未生成诊断包，请勿外发任何诊断文件。" >&2
+  echo "  请检查 python3 / sanitize.py 是否完整、磁盘是否有空间，处理后重试。" >&2
+  exit 1
 fi
+# sanitize.py 对单个文件处理失败目前只告警且退出码仍为 0；这里按最坏情况处理。
+if grep -q '脱敏失败' "$SAN_OUT" "$SAN_ERR" 2>/dev/null; then
+  if [ -s "$SAN_ERR" ]; then cat "$SAN_ERR" >&2; fi
+  echo "✗ 全量脱敏未完整通过（有文件脱敏失败），已中止；未生成诊断包，请勿外发。" >&2
+  echo "  请检查磁盘空间/文件权限后重试；如仍失败，把上面的错误信息发给开发者。" >&2
+  exit 1
+fi
+# 必须看到 sanitize.py 明确输出完成确认，避免脚本损坏/被替换时静默放行。
+if ! grep -q '全量脱敏完成' "$SAN_OUT"; then
+  if [ -s "$SAN_ERR" ]; then cat "$SAN_ERR" >&2; fi
+  echo "✗ 未收到全量脱敏完成确认（sanitize.py 可能损坏或被替换），已中止；未生成诊断包，请勿外发。" >&2
+  echo "  请重新解压完整安装包后再运行。" >&2
+  exit 1
+fi
+if [ -s "$SAN_OUT" ]; then cat "$SAN_OUT"; fi
+if [ -s "$SAN_ERR" ]; then cat "$SAN_ERR" >&2; fi
 
-# ── 打包 ────────────────────────────────────────────────────────────────
+# ── 打包（仅在全量脱敏成功且确认完成后执行）──────────────────────────────
 PKG="$OUT_DIR/qc-diag-$TS.tar.gz"
-tar czf "$PKG" -C "$TMP" \
+PKG_TMP="$PKG.part"
+if ! tar czf "$PKG_TMP" -C "$TMP" \
   README.txt system.txt services.txt journal.txt nginx.txt net.txt \
-  cert.txt config.txt logs.txt health.txt 2>/dev/null
-if [ ! -f "$PKG" ]; then
+  cert.txt config.txt logs.txt health.txt; then
   echo "✗ 打包失败：$PKG" >&2
+  echo "  未生成诊断包。" >&2
+  exit 1
+fi
+if [ ! -s "$PKG_TMP" ]; then
+  echo "✗ 打包失败：产物为空：$PKG" >&2
+  echo "  未生成诊断包。" >&2
   exit 1
 fi
 
 # 超过 5MB 就再截断一次（正常不会触发）
-SIZE="$(wc -c < "$PKG" | tr -d '[:space:]')"
+SIZE="$(wc -c < "$PKG_TMP" | tr -d '[:space:]')"
 if [ "${SIZE:-0}" -gt 5242880 ]; then
   echo "⚠ 诊断包 ${SIZE} 字节超过 5MB，截断日志后重打"
   head -n 500 "$TMP/logs.txt" > "$TMP/logs.txt.cut" && mv "$TMP/logs.txt.cut" "$TMP/logs.txt"
   head -c 262144 "$TMP/nginx.txt" > "$TMP/nginx.txt.cut" && mv "$TMP/nginx.txt.cut" "$TMP/nginx.txt"
-  tar czf "$PKG" -C "$TMP" \
+  if ! tar czf "$PKG_TMP" -C "$TMP" \
     README.txt system.txt services.txt journal.txt nginx.txt net.txt \
-    cert.txt config.txt logs.txt health.txt 2>/dev/null
-  SIZE="$(wc -c < "$PKG" | tr -d '[:space:]')"
+    cert.txt config.txt logs.txt health.txt; then
+    echo "✗ 截断后重新打包失败：$PKG" >&2
+    echo "  未生成诊断包。" >&2
+    exit 1
+  fi
+  SIZE="$(wc -c < "$PKG_TMP" | tr -d '[:space:]')"
 fi
+
+if ! mv -f "$PKG_TMP" "$PKG"; then
+  echo "✗ 诊断包落盘失败：$PKG" >&2
+  echo "  未生成诊断包。" >&2
+  exit 1
+fi
+PKG_TMP=""
 
 echo "诊断包大小：$(awk -v s="${SIZE:-0}" 'BEGIN{printf "%.1f KB", s/1024}')"
 echo "已生成：$PKG —— 把这个文件发给技术支持 / DSH 助手即可。"

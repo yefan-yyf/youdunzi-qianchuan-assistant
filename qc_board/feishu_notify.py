@@ -22,6 +22,7 @@ CLI
     python3 feishu_notify.py --scan --force    # 无视冷却 + 立即做一次只读探测
     python3 feishu_notify.py --test --dry      # 打印测试预警（不发送）
     python3 feishu_notify.py --test            # 推一条测试预警到 open_id
+    python3 feishu_notify.py --send --faults-only  # 采集失败时只推故障/授权（不读业务数据）
 
 环境变量
 --------
@@ -1074,11 +1075,17 @@ def main(argv=None):
     parser.add_argument("--test", action="store_true", help="推一条测试预警到 open_id")
     parser.add_argument("--demo", action="store_true", help="使用本地演示数据，跳过主动探测（部署包内不带该文件）")
     parser.add_argument("--no-faults", action="store_true", help="只跑业务预警，不跑故障告警")
+    parser.add_argument("--faults-only", action="store_true", help="只跑故障/授权扫描，不读取、不计算业务数据（采集失败时用；仍遵守冷却/静默/P0 穿透/--force）")
     parser.add_argument("--quiet", action="store_true", help="按静默时段处理（run_hourly 透传；P0 是否穿透看 board.json 的 feishu_quiet.p0_bypass）")
     parser.add_argument("--probe-weekday", type=int, default=None, help="周探测星期 0-6")
     parser.add_argument("--probe-time", default=None, help="周探测时间 HHMM / HH:MM")
     parser.add_argument("--cooldown", type=float, default=None, help="冷却小时数")
     args = parser.parse_args(argv)
+
+    if args.faults_only and args.no_faults:
+        parser.error("--faults-only 需要执行故障/授权扫描，不能与 --no-faults 同时使用")
+    if args.faults_only and args.test:
+        parser.error("--faults-only 只处理故障/授权通知，不能与 --test 同时使用")
 
     if not (args.scan or args.send or args.test):
         parser.print_help()
@@ -1102,16 +1109,22 @@ def main(argv=None):
 
     state = load_state()
     alerts = []
-    try:
-        data = load_board_data(demo=args.demo)
-        if data.get("stale"):
-            # 数据停在昨天：宁可这小时不报，也不能拿旧数据误报（含缺名计划）
-            print("[feishu_notify] 数据未更新到今天，跳过业务预警", file=sys.stderr)
-            alerts = []
-        else:
-            alerts = evaluate_alerts(data, now)
-    except Exception as exc:
-        print("[feishu_notify] 预警扫描失败（继续跑故障告警）：%s" % exc, file=sys.stderr)
+    # --faults-only：采集失败时只保留故障/授权通知；绝不载入业务快照、不做业务预警计算，
+    # 避免拿过期数据误报。后续故障扫描、冷却/静默/P0 穿透过滤、发送与状态落盘走同一路径。
+    if args.faults_only:
+        print("[feishu_notify] --faults-only：跳过业务数据读取与业务预警，仅处理故障/授权通知",
+              file=sys.stderr)
+    else:
+        try:
+            data = load_board_data(demo=args.demo)
+            if data.get("stale"):
+                # 数据停在昨天：宁可这小时不报，也不能拿旧数据误报（含缺名计划）
+                print("[feishu_notify] 数据未更新到今天，跳过业务预警", file=sys.stderr)
+                alerts = []
+            else:
+                alerts = evaluate_alerts(data, now)
+        except Exception as exc:
+            print("[feishu_notify] 预警扫描失败（继续跑故障告警）：%s" % exc, file=sys.stderr)
 
     faults = []
     if not args.no_faults:
