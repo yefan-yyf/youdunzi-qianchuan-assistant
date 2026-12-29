@@ -80,7 +80,7 @@
 
 ![登录页：浅色背景上的深色密码卡片和青柠色进入按钮](https://cdn.jsdelivr.net/gh/yefan-yyf/youdunzi-qianchuan-assistant@77a5307/docs/images/login.png)
 
-登录只有一个访问密码，没有用户名，也不接第三方登录。这一版登录页换成了浅色背景 + 深色卡片，手机上单独做了适配。密码在 `board.json` 里填；主账号密码改过之后，之前发出去的 cookie 都会失效，需要重新登录。桌宠会过一会儿再出来；登录页上没有隐藏开关，进主页后右下角才有。
+登录只有一个访问密码，没有用户名，也不接第三方登录。这一版登录页换成了浅色背景 + 深色卡片，手机上单独做了适配。全新部署时 `board.json` 的密码为空，首次打开会进入「首次设置」页设置访问密码；也可以提前在 `board.json` 里填。主账号密码改过之后，之前发出去的 cookie 都会失效，需要重新登录。桌宠会过一会儿再出来；登录页上没有隐藏开关，进主页后右下角才有。
 
 ---
 
@@ -149,12 +149,12 @@
 ```bash
 git clone https://github.com/yefan-yyf/youdunzi-qianchuan-assistant.git
 cd youdunzi-qianchuan-assistant/qc_board
-cp board.json.example board.json     # 打开后把 password 改成你自己的
+cp board.json.example board.json     # password 留空即可，首次打开网页时设置
 QC_BOARD_WEB="$PWD/web" QC_BOARD_CONF="$PWD/board.json" \
   QC_BOARD_PORT=8898 QC_BOARD_HOST=127.0.0.1 python3 board.py
 ```
 
-打开 <http://127.0.0.1:8898/login>，用你刚填的密码登录。`board.json` 就是三个字段：`password`、`port`（示例是 8899，这里用环境变量覆盖成 8898）、`owner_name`；示例文件来自公开仓库的 `qc_board/board.json.example`。只想本机看的话，`QC_BOARD_HOST=127.0.0.1` 让它只监听本机回环地址。
+打开 <http://127.0.0.1:8898/>，首次使用会进入「首次设置」页，设置至少 8 位的访问密码后自动登录；之后打开会显示登录页，用这个密码登录。`board.json` 就是三个字段：`password`、`port`（示例是 8899，这里用环境变量覆盖成 8898）、`owner_name`；示例文件来自公开仓库的 `qc_board/board.json.example`。只想本机看的话，`QC_BOARD_HOST=127.0.0.1` 让它只监听本机回环地址。
 
 > 不用 Git 也可以在仓库页点 **Code → Download ZIP**，解压后从 `cd qc_board` 开始。
 
@@ -230,6 +230,7 @@ QC_BOARD_WEB="$PWD/web" QC_BOARD_CONF="$PWD/board.json" \
 
 ### 登录与会话
 
+- 全新部署（`password` 为空或仍是示例占位）时，首次打开会进入「首次设置」页，设置至少 8 位访问密码后自动登录；设置完成后该入口自动关闭（再访问 `/setup` 会回到登录页），不会覆盖已有密码。
 - 看板只有一个访问密码，登录成功后签发 30 天有效的 cookie（`HttpOnly`、`SameSite=Lax`）。cookie 按账号当前的 `pw_ver` 签发：改主账号密码，或者点「让其他设备全部下线」，旧 cookie 立刻失效；当前设备会拿到新 cookie，重新登录也会按新的 `pw_ver` 签发，不会被旧版本号卡住。
 - 同一 IP 15 分钟内连续输错 5 次，锁 15 分钟。权限在服务端判断，前端按钮置灰只是展示。
 - 主账号和子账号：子账号只能看到被分配的账户，默认只读；批量授权、建计划、调计划、直播调控这些会动钱的权限要逐项打开。主账号才能进「账号设置」。
